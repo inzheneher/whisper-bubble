@@ -1,6 +1,14 @@
 package com.whisperbubble.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -21,18 +30,33 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.whisperbubble.WhisperBubbleApp
+import com.whisperbubble.data.BubbleAnimationStyle
 import com.whisperbubble.data.PostProcessLevel
 import com.whisperbubble.data.PostProcessProvider
 import com.whisperbubble.data.SttProvider
 import com.whisperbubble.data.UserSettings
+import com.whisperbubble.ui.theme.MacGreenBright
+import com.whisperbubble.ui.theme.MacGreenCore
+import com.whisperbubble.ui.theme.MacGreenDeep
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -53,6 +77,35 @@ fun SettingsTab(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium)
+
+        // 0. Bubble Appearance & Animation
+        SectionCard("Анимация бабла") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                BubbleAnimationStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = settings.bubbleAnimationStyle == style,
+                        onClick = { save { it.copy(bubbleAnimationStyle = style) } },
+                        label = { Text(style.label) }
+                    )
+                }
+            }
+            Text(
+                text = settings.bubbleAnimationStyle.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BubbleAnimationPreview(style = settings.bubbleAnimationStyle)
+            }
+        }
 
         // 1. STT Engine
         SectionCard("Распознавание речи (STT)") {
@@ -303,4 +356,129 @@ private fun SecretField(
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun BubbleAnimationPreview(style: BubbleAnimationStyle) {
+    val transition = rememberInfiniteTransition(label = "bubblePreview")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phase"
+    )
+
+    Canvas(
+        modifier = Modifier
+            .width(156.dp)
+            .height(54.dp)
+    ) {
+        val pad = 3.dp.toPx()
+        val pillH = size.height - pad * 2f
+        val radius = pillH / 2f
+
+        // Dark pill background + macOS green rim
+        drawRoundRect(
+            color = Color(0xFF0D1410),
+            topLeft = Offset(pad, pad),
+            size = Size(size.width - pad * 2f, pillH),
+            cornerRadius = CornerRadius(radius, radius)
+        )
+        drawRoundRect(
+            color = MacGreenCore,
+            topLeft = Offset(pad, pad),
+            size = Size(size.width - pad * 2f, pillH),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = 2.dp.toPx())
+        )
+
+        val cy = size.height / 2f
+        when (style) {
+            BubbleAnimationStyle.BARS -> {
+                val barCount = 7
+                val weights = floatArrayOf(0.55f, 0.78f, 0.95f, 1.0f, 0.95f, 0.78f, 0.55f)
+                val leftPad = 18.dp.toPx()
+                val rightPad = 36.dp.toPx()
+                val usableW = size.width - leftPad - rightPad
+                val barW = 4.8.dp.toPx()
+                val maxH = size.height * 0.56f
+                val step = usableW / barCount
+
+                for (i in 0 until barCount) {
+                    val v = (0.35f + 0.55f * ((sin(phase + i * 0.85f) + 1f) / 2f)) * weights[i]
+                    val h = maxH * v
+                    val x = leftPad + step * i + (step - barW) / 2f
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(listOf(MacGreenBright, MacGreenCore)),
+                        topLeft = Offset(x, cy - h / 2f),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+                val stopCx = size.width - 21.dp.toPx()
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(MacGreenBright, MacGreenCore, MacGreenDeep),
+                        center = Offset(stopCx, cy - 3.dp.toPx()),
+                        radius = 12.dp.toPx()
+                    ),
+                    radius = 10.dp.toPx(),
+                    center = Offset(stopCx, cy)
+                )
+            }
+            BubbleAnimationStyle.WAVE -> {
+                val leftPad = 16.dp.toPx()
+                val rightPad = 36.dp.toPx()
+                val usableW = size.width - leftPad - rightPad
+                val amp = size.height * 0.25f
+
+                val path = Path()
+                val steps = 36
+                for (i in 0..steps) {
+                    val t = i.toFloat() / steps
+                    val x = leftPad + t * usableW
+                    val env = sin(t * PI).toFloat()
+                    val y = cy + sin(t * 3f * 2f * PI + phase).toFloat() * amp * env
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(
+                    path = path,
+                    color = MacGreenBright,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                val stopCx = size.width - 21.dp.toPx()
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(MacGreenBright, MacGreenCore, MacGreenDeep),
+                        center = Offset(stopCx, cy - 3.dp.toPx()),
+                        radius = 12.dp.toPx()
+                    ),
+                    radius = 10.dp.toPx(),
+                    center = Offset(stopCx, cy)
+                )
+            }
+            BubbleAnimationStyle.PULSE -> {
+                val cx = size.width / 2f
+                val pulse = (sin(phase) + 1f) / 2f
+                drawCircle(
+                    color = MacGreenBright.copy(alpha = 0.25f),
+                    radius = (15 + pulse * 7).dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(MacGreenBright, MacGreenCore, MacGreenDeep),
+                        center = Offset(cx, cy - 4.dp.toPx()),
+                        radius = 16.dp.toPx()
+                    ),
+                    radius = 13.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+            }
+        }
+    }
 }

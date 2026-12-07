@@ -12,9 +12,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
@@ -31,6 +35,7 @@ import androidx.core.app.NotificationCompat
 import com.whisperbubble.MainActivity
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.audio.AudioRecorder
+import com.whisperbubble.data.BubbleAnimationStyle
 import com.whisperbubble.data.DictationRecord
 import com.whisperbubble.data.SttProvider
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +47,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 class BubbleOverlayService : Service() {
 
@@ -81,6 +88,7 @@ class BubbleOverlayService : Service() {
     private var cancelView: CancelBadgeView? = null
     private var amplitudeJob: Job? = null
     private var visibilityJob: Job? = null
+    private var dockedRight: Boolean = true
 
     private val app: WhisperBubbleApp
         get() = application as WhisperBubbleApp
@@ -102,23 +110,26 @@ class BubbleOverlayService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         if (rootContainer == null) {
             attachBubbleOverlay()
-            observeBubbleVisibility()
+            observeBubbleSettingsAndVisibility()
             preloadLocalModelInBackground()
         }
         BubbleStateHolder.update { it.copy(serviceRunning = true, lastError = null) }
         return START_STICKY
     }
 
-    private fun observeBubbleVisibility() {
+    private fun observeBubbleSettingsAndVisibility() {
         visibilityJob?.cancel()
         visibilityJob = serviceScope.launch {
             combine(BubbleStateHolder.state, app.settingsRepository.settingsFlow) { state, settings ->
-                val shouldShow = !settings.onlyShowInTextFields ||
-                    !DictationAccessibilityService.isConnected ||
-                    state.isTextFieldFocused ||
-                    state.phase != BubblePhase.IDLE
-                shouldShow
-            }.collect { visible ->
+                Pair(
+                    !settings.onlyShowInTextFields ||
+                        !DictationAccessibilityService.isConnected ||
+                        state.isTextFieldFocused ||
+                        state.phase != BubblePhase.IDLE,
+                    settings.bubbleAnimationStyle
+                )
+            }.collect { (visible, style) ->
+                bubbleView?.setAnimationStyle(style)
                 rootContainer?.visibility = if (visible) View.VISIBLE else View.GONE
             }
         }
@@ -162,7 +173,7 @@ class BubbleOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = screenWidth - (80 * density).toInt()
+            x = screenWidth - (74 * density).toInt()
             y = (resources.displayMetrics.heightPixels * 0.45f).toInt()
         }
 
@@ -173,10 +184,17 @@ class BubbleOverlayService : Service() {
 
         val cancelBadge = CancelBadgeView(this, (36 * density).toInt()).apply {
             visibility = View.GONE
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            layoutParams = lp
             setOnClickListener { cancelRecording() }
         }
 
-        val bubble = BubbleCanvasView(this, (60 * density).toInt())
+        val bubble = BubbleCanvasView(this, density)
         setupBubbleTouch(bubble)
 
         container.addView(cancelBadge)
@@ -238,17 +256,32 @@ class BubbleOverlayService : Service() {
         val viewWidth = rootContainer?.width ?: 0
         val margin = (8 * resources.displayMetrics.density).toInt()
         val centerX = layoutParams.x + viewWidth / 2
-        layoutParams.x = if (centerX < screenWidth / 2) margin else (screenWidth - viewWidth - margin)
+        dockedRight = centerX >= screenWidth / 2
+        layoutParams.x = if (dockedRight) (screenWidth - viewWidth - margin) else margin
         rootContainer?.let { windowManager.updateViewLayout(it, layoutParams) }
+    }
+
+    private fun repositionForSizeChange() {
+        val container = rootContainer ?: return
+        container.post {
+            val screenWidth = resources.displayMetrics.widthPixels
+            val margin = (8 * resources.displayMetrics.density).toInt()
+            val w = container.width
+            if (w <= 0) return@post
+            layoutParams.x = if (dockedRight) {
+                (screenWidth - w - margin).coerceAtLeast(margin)
+            } else {
+                layoutParams.x.coerceIn(margin, (screenWidth - w - margin).coerceAtLeast(margin))
+            }
+            runCatching { windowManager.updateViewLayout(container, layoutParams) }
+        }
     }
 
     private fun onBubbleTapped() {
         when (BubbleStateHolder.state.value.phase) {
             BubblePhase.IDLE -> startRecording()
             BubblePhase.RECORDING -> stopAndProcess()
-            BubblePhase.TRANSCRIBING, BubblePhase.POST_PROCESSING -> {
-                // Busy processing
-            }
+            BubblePhase.TRANSCRIBING, BubblePhase.POST_PROCESSING -> Unit
         }
     }
 
@@ -262,12 +295,13 @@ class BubbleOverlayService : Service() {
         vibrate(25)
         cancelView?.visibility = View.VISIBLE
         bubbleView?.setPhase(BubblePhase.RECORDING)
+        repositionForSizeChange()
         BubbleStateHolder.update { it.copy(phase = BubblePhase.RECORDING, lastError = null) }
 
         amplitudeJob?.cancel()
         amplitudeJob = serviceScope.launch {
             recorder.amplitude.collect { amp ->
-                bubbleView?.setAmplitude(amp)
+                bubbleView?.pushAmplitude(amp)
                 BubbleStateHolder.update { it.copy(amplitude = amp) }
             }
         }
@@ -280,6 +314,7 @@ class BubbleOverlayService : Service() {
             recorder.cancel()
             vibrate(15)
             bubbleView?.setPhase(BubblePhase.IDLE)
+            repositionForSizeChange()
             BubbleStateHolder.update { it.copy(phase = BubblePhase.IDLE, amplitude = 0f) }
         }
     }
@@ -291,11 +326,13 @@ class BubbleOverlayService : Service() {
 
         serviceScope.launch {
             bubbleView?.setPhase(BubblePhase.TRANSCRIBING)
+            repositionForSizeChange()
             BubbleStateHolder.update { it.copy(phase = BubblePhase.TRANSCRIBING, amplitude = 0f) }
 
             val audio = recorder.stop()
             if (audio.samples.size < 3200) {
                 bubbleView?.setPhase(BubblePhase.IDLE)
+                repositionForSizeChange()
                 BubbleStateHolder.update { it.copy(phase = BubblePhase.IDLE) }
                 return@launch
             }
@@ -310,6 +347,7 @@ class BubbleOverlayService : Service() {
                 if (rawText.isEmpty()) {
                     showToast("Речь не распознана")
                     bubbleView?.setPhase(BubblePhase.IDLE)
+                    repositionForSizeChange()
                     BubbleStateHolder.update { it.copy(phase = BubblePhase.IDLE) }
                     return@launch
                 }
@@ -355,6 +393,7 @@ class BubbleOverlayService : Service() {
                 }
             } finally {
                 bubbleView?.setPhase(BubblePhase.IDLE)
+                repositionForSizeChange()
             }
         }
     }
@@ -426,117 +465,332 @@ class BubbleOverlayService : Service() {
     }
 }
 
-private class BubbleCanvasView(context: Context, private val sizePx: Int) : View(context) {
+private class BubbleCanvasView(
+    context: Context,
+    private val density: Float
+) : View(context) {
+
+    // macOS Aqua / Traffic-light light-green palette
+    private val greenBright = Color.parseColor("#6BF178")
+    private val greenCore = Color.parseColor("#28C840")
+    private val greenDeep = Color.parseColor("#149E2A")
+    private val greenGlow = Color.parseColor("#3832D74B")
+    private val darkPillBg = Color.parseColor("#EB0D1410")
+
+    private val circleSizePx = (58 * density).toInt()
+    private val pillWidthPx = (142 * density).toInt()
+    private val pillHeightPx = (52 * density).toInt()
+
     private var phase: BubblePhase = BubblePhase.IDLE
-    private var amplitude: Float = 0f
-    private var spinAngle: Float = 0f
+    private var style: BubbleAnimationStyle = BubbleAnimationStyle.BARS
+
+    private var targetAmp: Float = 0f
+    private var smoothAmp: Float = 0f
+    private var animPhase: Float = 0f
+    private val barCount = 7
+    private val barHistory = FloatArray(barCount) { 0.12f }
+    private val barCurrent = FloatArray(barCount) { 0.12f }
+    private val barWeights = floatArrayOf(0.55f, 0.78f, 0.95f, 1.0f, 0.95f, 0.78f, 0.55f)
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = sizePx * 0.08f
         strokeCap = Paint.Cap.ROUND
     }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         style = Paint.Style.FILL
-        strokeWidth = sizePx * 0.06f
         strokeCap = Paint.Cap.ROUND
     }
-    private val arcRect = RectF()
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val wavePath = Path()
+    private val rectF = RectF()
 
-    private val spinner = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 950L
+    private val frameTicker = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1000L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
-            spinAngle = it.animatedValue as Float
+            animPhase = (animPhase + 0.12f) % (2f * PI.toFloat() * 100f)
+            smoothAmp += (targetAmp - smoothAmp) * 0.25f
+            for (i in 0 until barCount) {
+                val target = (barHistory[i] * barWeights[i]).coerceIn(0.10f, 1f)
+                barCurrent[i] += (target - barCurrent[i]) * 0.28f
+            }
             invalidate()
         }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val padded = (sizePx * 1.25f).toInt()
-        setMeasuredDimension(padded, padded)
+        if (phase == BubblePhase.RECORDING) {
+            setMeasuredDimension(pillWidthPx, pillHeightPx)
+        } else {
+            setMeasuredDimension(circleSizePx, circleSizePx)
+        }
+    }
+
+    fun setAnimationStyle(newStyle: BubbleAnimationStyle) {
+        if (style != newStyle) {
+            style = newStyle
+            invalidate()
+        }
     }
 
     fun setPhase(newPhase: BubblePhase) {
+        val sizeChanged = (phase == BubblePhase.RECORDING) != (newPhase == BubblePhase.RECORDING)
         phase = newPhase
-        if (newPhase == BubblePhase.TRANSCRIBING || newPhase == BubblePhase.POST_PROCESSING) {
-            if (!spinner.isRunning) spinner.start()
+        if (newPhase == BubblePhase.IDLE) {
+            targetAmp = 0f
+            smoothAmp = 0f
+            barHistory.fill(0.12f)
+            barCurrent.fill(0.12f)
+            if (frameTicker.isRunning) frameTicker.cancel()
         } else {
-            if (spinner.isRunning) spinner.cancel()
+            if (!frameTicker.isRunning) frameTicker.start()
         }
+        if (sizeChanged) requestLayout()
         invalidate()
     }
 
-    fun setAmplitude(amp: Float) {
-        amplitude = amp
-        invalidate()
+    fun pushAmplitude(amp: Float) {
+        targetAmp = amp.coerceIn(0f, 1f)
+        // Shift history left for lively histogram motion
+        for (i in 0 until barCount - 1) {
+            barHistory[i] = barHistory[i + 1]
+        }
+        val boosted = (0.14f + targetAmp * 0.86f).coerceIn(0.14f, 1f)
+        barHistory[barCount - 1] = boosted
     }
 
     fun stopAnim() {
-        spinner.cancel()
+        frameTicker.cancel()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val baseRadius = sizePx * 0.44f
-
         when (phase) {
-            BubblePhase.IDLE -> {
-                bgPaint.color = Color.parseColor("#E6161B26")
-                canvas.drawCircle(cx, cy, baseRadius, bgPaint)
-                ringPaint.color = Color.parseColor("#806366F1")
-                ringPaint.strokeWidth = sizePx * 0.045f
-                canvas.drawCircle(cx, cy, baseRadius, ringPaint)
-                drawMicIcon(canvas, cx, cy, baseRadius * 0.42f)
-            }
-            BubblePhase.RECORDING -> {
-                // Live pulse ring
-                bgPaint.color = Color.parseColor("#44EF4444")
-                val pulseR = baseRadius * (1.05f + amplitude * 0.30f)
-                canvas.drawCircle(cx, cy, pulseR, bgPaint)
-
-                bgPaint.color = Color.parseColor("#FFEF4444")
-                canvas.drawCircle(cx, cy, baseRadius, bgPaint)
-
-                // Stop square icon
-                val half = baseRadius * 0.30f
-                arcRect.set(cx - half, cy - half, cx + half, cy + half)
-                canvas.drawRoundRect(arcRect, half * 0.35f, half * 0.35f, iconPaint)
-            }
-            BubblePhase.TRANSCRIBING, BubblePhase.POST_PROCESSING -> {
-                bgPaint.color = if (phase == BubblePhase.TRANSCRIBING) {
-                    Color.parseColor("#FF4F46E5")
-                } else {
-                    Color.parseColor("#FF7C3AED")
-                }
-                canvas.drawCircle(cx, cy, baseRadius, bgPaint)
-
-                ringPaint.color = Color.WHITE
-                ringPaint.strokeWidth = sizePx * 0.07f
-                val r = baseRadius * 0.48f
-                arcRect.set(cx - r, cy - r, cx + r, cy + r)
-                canvas.drawArc(arcRect, spinAngle, 250f, false, ringPaint)
-            }
+            BubblePhase.IDLE -> drawIdleOrb(canvas)
+            BubblePhase.RECORDING -> drawRecordingPill(canvas)
+            BubblePhase.TRANSCRIBING, BubblePhase.POST_PROCESSING -> drawProcessingOrb(canvas)
         }
     }
 
-    private fun drawMicIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        // Capsule
+    private fun drawGlossyGreenCircle(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        // Outer soft glow
+        bgPaint.shader = null
+        bgPaint.color = greenGlow
+        canvas.drawCircle(cx, cy, r * 1.12f, bgPaint)
+
+        // macOS Aqua green radial gradient
+        bgPaint.shader = RadialGradient(
+            cx,
+            cy - r * 0.35f,
+            r * 1.25f,
+            intArrayOf(greenBright, greenCore, greenDeep),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, bgPaint)
+        bgPaint.shader = null
+
+        // Subtle bright top rim highlight
+        strokePaint.color = Color.parseColor("#88A7FFAE")
+        strokePaint.strokeWidth = 1.5f * density
+        canvas.drawCircle(cx, cy, r - 0.8f * density, strokePaint)
+    }
+
+    private fun drawIdleOrb(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = minOf(width, height) * 0.42f
+        drawGlossyGreenCircle(canvas, cx, cy, r)
+        drawMicIcon(canvas, cx, cy, r * 0.44f)
+    }
+
+    private fun drawRecordingPill(canvas: Canvas) {
+        val pad = 3f * density
+        val radius = (height - pad * 2f) / 2f
+
+        // Dark sleek pill body
+        rectF.set(pad, pad, width - pad, height - pad)
+        bgPaint.shader = null
+        bgPaint.color = darkPillBg
+        canvas.drawRoundRect(rectF, radius, radius, bgPaint)
+
+        // Glowing macOS green border
+        strokePaint.color = greenCore
+        strokePaint.strokeWidth = (1.8f + smoothAmp * 1.2f) * density
+        canvas.drawRoundRect(rectF, radius, radius, strokePaint)
+
+        // Draw chosen visualization
+        when (style) {
+            BubbleAnimationStyle.BARS -> drawHistogramBars(canvas)
+            BubbleAnimationStyle.WAVE -> drawWaveform(canvas)
+            BubbleAnimationStyle.PULSE -> drawPulseInsidePill(canvas)
+        }
+    }
+
+    private fun drawHistogramBars(canvas: Canvas) {
+        val leftPad = 18f * density
+        val rightArea = 34f * density
+        val usableW = width - leftPad - rightArea
+        val cy = height / 2f
+        val maxBarH = height * 0.56f
+        val barW = 4.6f * density
+        val step = usableW / barCount
+
+        barPaint.shader = LinearGradient(
+            0f, cy - maxBarH / 2f, 0f, cy + maxBarH / 2f,
+            intArrayOf(greenBright, greenCore),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        for (i in 0 until barCount) {
+            val idleWave = 0.06f * sin(animPhase * 1.4f + i * 0.8f)
+            val norm = (barCurrent[i] + idleWave).coerceIn(0.14f, 1f)
+            val h = maxBarH * norm
+            val bx = leftPad + step * i + (step - barW) / 2f
+            rectF.set(bx, cy - h / 2f, bx + barW, cy + h / 2f)
+            canvas.drawRoundRect(rectF, barW / 2f, barW / 2f, barPaint)
+        }
+        barPaint.shader = null
+
+        // Compact glossy green stop button on the right
+        val stopCx = width - 20f * density
+        drawGlossyGreenCircle(canvas, stopCx, cy, 10.5f * density)
+        val sq = 3.6f * density
+        rectF.set(stopCx - sq, cy - sq, stopCx + sq, cy + sq)
         iconPaint.style = Paint.Style.FILL
-        arcRect.set(cx - r * 0.42f, cy - r * 0.95f, cx + r * 0.42f, cy + r * 0.25f)
-        canvas.drawRoundRect(arcRect, r * 0.42f, r * 0.42f, iconPaint)
+        canvas.drawRoundRect(rectF, 1.2f * density, 1.2f * density, iconPaint)
+    }
 
-        // U-arc
+    private fun drawWaveform(canvas: Canvas) {
+        val leftPad = 16f * density
+        val rightPad = 34f * density
+        val usableW = width - leftPad - rightPad
+        val cy = height / 2f
+        val maxAmpPx = height * 0.30f
+        val liveAmp = (0.15f + smoothAmp * 0.85f) * maxAmpPx
+
+        // Secondary translucent glow wave
+        drawSineWave(
+            canvas = canvas,
+            startX = leftPad,
+            widthPx = usableW,
+            cy = cy,
+            ampPx = liveAmp * 0.72f,
+            freq = 2.4f,
+            phaseShift = animPhase * 1.7f + 1.1f,
+            color = Color.parseColor("#666BF178"),
+            strokePx = 2.0f * density
+        )
+
+        // Primary bright macOS green wave
+        drawSineWave(
+            canvas = canvas,
+            startX = leftPad,
+            widthPx = usableW,
+            cy = cy,
+            ampPx = liveAmp,
+            freq = 3.0f,
+            phaseShift = animPhase * 2.3f,
+            color = greenBright,
+            strokePx = 2.8f * density
+        )
+
+        // Compact glossy green stop button on the right
+        val stopCx = width - 20f * density
+        drawGlossyGreenCircle(canvas, stopCx, cy, 10.5f * density)
+        val sq = 3.6f * density
+        rectF.set(stopCx - sq, cy - sq, stopCx + sq, cy + sq)
+        iconPaint.style = Paint.Style.FILL
+        canvas.drawRoundRect(rectF, 1.2f * density, 1.2f * density, iconPaint)
+    }
+
+    private fun drawSineWave(
+        canvas: Canvas,
+        startX: Float,
+        widthPx: Float,
+        cy: Float,
+        ampPx: Float,
+        freq: Float,
+        phaseShift: Float,
+        color: Int,
+        strokePx: Float
+    ) {
+        wavePath.reset()
+        val steps = 36
+        for (i in 0..steps) {
+            val t = i.toFloat() / steps
+            val x = startX + t * widthPx
+            // Taper smoothly to 0 at both ends (Hanning window)
+            val envelope = sin(t * PI).toFloat()
+            val y = cy + sin(t * freq * 2f * PI + phaseShift).toFloat() * ampPx * envelope
+            if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+        }
+        wavePaint.color = color
+        wavePaint.strokeWidth = strokePx
+        canvas.drawPath(wavePath, wavePaint)
+    }
+
+    private fun drawPulseInsidePill(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val baseR = 13f * density
+
+        bgPaint.shader = null
+        bgPaint.color = Color.parseColor("#446BF178")
+        canvas.drawCircle(cx, cy, baseR * (1.25f + smoothAmp * 0.55f), bgPaint)
+
+        bgPaint.color = Color.parseColor("#6628C840")
+        canvas.drawCircle(cx, cy, baseR * (1.08f + smoothAmp * 0.28f), bgPaint)
+
+        drawGlossyGreenCircle(canvas, cx, cy, baseR)
+        val sq = 4.2f * density
+        rectF.set(cx - sq, cy - sq, cx + sq, cy + sq)
+        iconPaint.style = Paint.Style.FILL
+        canvas.drawRoundRect(rectF, 1.4f * density, 1.4f * density, iconPaint)
+    }
+
+    private fun drawProcessingOrb(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = minOf(width, height) * 0.42f
+
+        bgPaint.shader = null
+        bgPaint.color = darkPillBg
+        canvas.drawCircle(cx, cy, r, bgPaint)
+
+        strokePaint.color = Color.parseColor("#4428C840")
+        strokePaint.strokeWidth = 2.5f * density
+        canvas.drawCircle(cx, cy, r * 0.92f, strokePaint)
+
+        strokePaint.color = if (phase == BubblePhase.TRANSCRIBING) greenBright else greenCore
+        strokePaint.strokeWidth = 3.6f * density
+        val arcR = r * 0.52f
+        rectF.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
+        val deg = (animPhase * 48f) % 360f
+        canvas.drawArc(rectF, deg, 240f, false, strokePaint)
+    }
+
+    private fun drawMicIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        iconPaint.strokeWidth = 2.0f * density
+        iconPaint.style = Paint.Style.FILL
+        rectF.set(cx - r * 0.42f, cy - r * 0.95f, cx + r * 0.42f, cy + r * 0.25f)
+        canvas.drawRoundRect(rectF, r * 0.42f, r * 0.42f, iconPaint)
+
         iconPaint.style = Paint.Style.STROKE
-        arcRect.set(cx - r * 0.72f, cy - r * 0.25f, cx + r * 0.72f, cy + r * 0.65f)
-        canvas.drawArc(arcRect, 0f, 180f, false, iconPaint)
+        rectF.set(cx - r * 0.72f, cy - r * 0.25f, cx + r * 0.72f, cy + r * 0.65f)
+        canvas.drawArc(rectF, 0f, 180f, false, iconPaint)
 
-        // Stem
         canvas.drawLine(cx, cy + r * 0.65f, cx, cy + r * 1.0f, iconPaint)
         canvas.drawLine(cx - r * 0.38f, cy + r * 1.0f, cx + r * 0.38f, cy + r * 1.0f, iconPaint)
         iconPaint.style = Paint.Style.FILL
@@ -545,12 +799,17 @@ private class BubbleCanvasView(context: Context, private val sizePx: Int) : View
 
 private class CancelBadgeView(context: Context, private val sizePx: Int) : View(context) {
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#CC1F2937")
+        color = Color.parseColor("#CC141A16")
         style = Paint.Style.FILL
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#556BF178")
+        style = Paint.Style.STROKE
+        strokeWidth = sizePx * 0.04f
     }
     private val xPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        strokeWidth = sizePx * 0.09f
+        strokeWidth = sizePx * 0.085f
         strokeCap = Paint.Cap.ROUND
     }
 
@@ -563,7 +822,8 @@ private class CancelBadgeView(context: Context, private val sizePx: Int) : View(
         val cy = height / 2f
         val r = sizePx * 0.44f
         canvas.drawCircle(cx, cy, r, bgPaint)
-        val d = r * 0.36f
+        canvas.drawCircle(cx, cy, r, borderPaint)
+        val d = r * 0.34f
         canvas.drawLine(cx - d, cy - d, cx + d, cy + d, xPaint)
         canvas.drawLine(cx + d, cy - d, cx - d, cy + d, xPaint)
     }

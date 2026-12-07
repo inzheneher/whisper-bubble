@@ -34,6 +34,12 @@ enum class PostProcessProvider(val label: String) {
     OPENAI_COMPATIBLE("OpenAI-совместимый")
 }
 
+enum class BubbleAnimationStyle(val label: String, val description: String) {
+    BARS("Столбики", "Гистограмма эквалайзера в такт голосу"),
+    WAVE("Волна", "Горизонтальная колеблющаяся линия"),
+    PULSE("Пульсация", "Мягкое пульсирующее кольцо")
+}
+
 data class UserSettings(
     val sttProvider: SttProvider = SttProvider.LOCAL_WHISPER,
     val selectedModelId: String = "large-v3-turbo-q5_0",
@@ -53,7 +59,8 @@ data class UserSettings(
     val customSttModel: String = "whisper-large-v3-turbo",
     val customLlmModel: String = "llama-3.3-70b-versatile",
     val copyToClipboardFallback: Boolean = true,
-    val onlyShowInTextFields: Boolean = true
+    val onlyShowInTextFields: Boolean = true,
+    val bubbleAnimationStyle: BubbleAnimationStyle = BubbleAnimationStyle.BARS
 )
 
 class SettingsRepository(private val context: Context) {
@@ -78,6 +85,7 @@ class SettingsRepository(private val context: Context) {
         val CUSTOM_LLM_MODEL = stringPreferencesKey("custom_llm_model")
         val COPY_FALLBACK = booleanPreferencesKey("copy_fallback")
         val ONLY_SHOW_IN_TEXT_FIELDS = booleanPreferencesKey("only_show_in_text_fields")
+        val BUBBLE_ANIMATION_STYLE = stringPreferencesKey("bubble_animation_style")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -100,7 +108,8 @@ class SettingsRepository(private val context: Context) {
             customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
             customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
             copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
-            onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true
+            onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true,
+            bubbleAnimationStyle = prefs.enumOrDefault(Keys.BUBBLE_ANIMATION_STYLE, BubbleAnimationStyle.BARS)
         )
     }
 
@@ -125,7 +134,8 @@ class SettingsRepository(private val context: Context) {
                 customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
                 customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
                 copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
-                onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true
+                onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true,
+                bubbleAnimationStyle = prefs.enumOrDefault(Keys.BUBBLE_ANIMATION_STYLE, BubbleAnimationStyle.BARS)
             )
             val next = transform(current)
             prefs[Keys.STT_PROVIDER] = next.sttProvider.name
@@ -147,6 +157,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.CUSTOM_LLM_MODEL] = next.customLlmModel
             prefs[Keys.COPY_FALLBACK] = next.copyToClipboardFallback
             prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] = next.onlyShowInTextFields
+            prefs[Keys.BUBBLE_ANIMATION_STYLE] = next.bubbleAnimationStyle.name
         }
     }
 

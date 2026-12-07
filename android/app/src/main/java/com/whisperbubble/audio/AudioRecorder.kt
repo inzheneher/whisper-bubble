@@ -68,7 +68,7 @@ class AudioRecorder {
         record.startRecording()
 
         recordingJob = scope.launch(Dispatchers.IO) {
-            val readBuf = ShortArray(1600) // 100ms at 16kHz
+            val readBuf = ShortArray(512) // ~32ms at 16kHz for smooth 30+ fps visualization
             while (isActive && isRecording) {
                 val read = record.read(readBuf, 0, readBuf.size)
                 if (read > 0) {
@@ -80,7 +80,7 @@ class AudioRecorder {
                         sumSq += norm * norm
                     }
                     val rms = sqrt(sumSq / read).toFloat()
-                    _amplitude.value = (rms * 5f).coerceIn(0f, 1f)
+                    _amplitude.value = (rms * 6.5f).coerceIn(0f, 1f)
                 }
             }
         }
