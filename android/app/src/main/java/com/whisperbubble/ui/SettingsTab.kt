@@ -25,13 +25,18 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -53,6 +58,7 @@ import com.whisperbubble.data.UserSettings
 import com.whisperbubble.ui.theme.MacGreenBright
 import com.whisperbubble.ui.theme.MacGreenCore
 import com.whisperbubble.ui.theme.MacGreenDeep
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -199,6 +205,48 @@ fun SettingsTab(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
+
+                var testStatus by remember { mutableStateOf<String?>(null) }
+                var testing by remember { mutableStateOf(false) }
+
+                OutlinedButton(
+                    onClick = {
+                        testing = true
+                        testStatus = "Отправляю тестовую фразу…"
+                        scope.launch {
+                            val t0 = System.currentTimeMillis()
+                            val res = app.postProcessor.processDetailed(
+                                "ну короче вот завтра в два нет в три созвон по api",
+                                settings
+                            )
+                            val dt = System.currentTimeMillis() - t0
+                            testStatus = when {
+                                res.error != null -> "Ошибка: ${res.error}"
+                                res.applied -> "OK (${dt} мс): ${res.text}"
+                                else -> "Не сработала (проверь ключ и уровень)"
+                            }
+                            testing = false
+                        }
+                    },
+                    enabled = !testing && settings.isPostProcessingActive,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (testing) "Проверяю…" else "Проверить постобработку")
+                }
+
+                testStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status.startsWith("OK")) {
+                            MaterialTheme.colorScheme.primary
+                        } else if (status.startsWith("Ошибка")) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
             }
         }
 
@@ -209,12 +257,10 @@ fun SettingsTab(
                 value = settings.geminiApiKey,
                 onValueChange = { v -> save { it.copy(geminiApiKey = v) } }
             )
-            OutlinedTextField(
+            SettingsTextField(
+                label = "Gemini Model",
                 value = settings.geminiModel,
-                onValueChange = { v -> save { it.copy(geminiModel = v) } },
-                label = { Text("Gemini Model") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                onValueChange = { v -> save { it.copy(geminiModel = v) } }
             )
 
             Spacer(Modifier.height(6.dp))
@@ -224,18 +270,16 @@ fun SettingsTab(
                 onValueChange = { v -> save { it.copy(openAiApiKey = v) } }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                SettingsTextField(
+                    label = "STT модель",
                     value = settings.openAiSttModel,
                     onValueChange = { v -> save { it.copy(openAiSttModel = v) } },
-                    label = { Text("STT модель") },
-                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedTextField(
+                SettingsTextField(
+                    label = "LLM модель",
                     value = settings.openAiLlmModel,
                     onValueChange = { v -> save { it.copy(openAiLlmModel = v) } },
-                    label = { Text("LLM модель") },
-                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -246,22 +290,18 @@ fun SettingsTab(
                 value = settings.claudeApiKey,
                 onValueChange = { v -> save { it.copy(claudeApiKey = v) } }
             )
-            OutlinedTextField(
+            SettingsTextField(
+                label = "Claude Model",
                 value = settings.claudeModel,
-                onValueChange = { v -> save { it.copy(claudeModel = v) } },
-                label = { Text("Claude Model") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                onValueChange = { v -> save { it.copy(claudeModel = v) } }
             )
 
             Spacer(Modifier.height(6.dp))
             Text("OpenAI-совместимый (Groq, OpenRouter и др.)", style = MaterialTheme.typography.labelLarge)
-            OutlinedTextField(
+            SettingsTextField(
+                label = "Base URL",
                 value = settings.customBaseUrl,
-                onValueChange = { v -> save { it.copy(customBaseUrl = v) } },
-                label = { Text("Base URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                onValueChange = { v -> save { it.copy(customBaseUrl = v) } }
             )
             SecretField(
                 label = "Custom API Key",
@@ -269,18 +309,16 @@ fun SettingsTab(
                 onValueChange = { v -> save { it.copy(customApiKey = v) } }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                SettingsTextField(
+                    label = "STT модель",
                     value = settings.customSttModel,
                     onValueChange = { v -> save { it.copy(customSttModel = v) } },
-                    label = { Text("STT модель") },
-                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedTextField(
+                SettingsTextField(
+                    label = "LLM модель",
                     value = settings.customLlmModel,
                     onValueChange = { v -> save { it.copy(customLlmModel = v) } },
-                    label = { Text("LLM модель") },
-                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -351,14 +389,66 @@ private fun SectionCard(
 }
 
 @Composable
+private fun SettingsTextField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    var localValue by remember { mutableStateOf(value) }
+    var lastSaved by remember { mutableStateOf(value) }
+
+    LaunchedEffect(value) {
+        if (value != lastSaved && value != localValue) {
+            localValue = value
+            lastSaved = value
+        }
+    }
+
+    LaunchedEffect(localValue) {
+        if (localValue != lastSaved) {
+            delay(300)
+            lastSaved = localValue
+            onValueChange(localValue)
+        }
+    }
+
+    OutlinedTextField(
+        value = localValue,
+        onValueChange = { localValue = it },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun SecretField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit
 ) {
+    var localValue by remember { mutableStateOf(value) }
+    var lastSaved by remember { mutableStateOf(value) }
+
+    LaunchedEffect(value) {
+        if (value != lastSaved && value != localValue) {
+            localValue = value
+            lastSaved = value
+        }
+    }
+
+    LaunchedEffect(localValue) {
+        if (localValue != lastSaved) {
+            delay(300)
+            lastSaved = localValue
+            onValueChange(localValue)
+        }
+    }
+
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = localValue,
+        onValueChange = { localValue = it },
         label = { Text(label) },
         visualTransformation = PasswordVisualTransformation(),
         singleLine = true,

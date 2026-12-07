@@ -19,6 +19,12 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
+data class PostProcessResult(
+    val text: String,
+    val applied: Boolean,
+    val error: String? = null
+)
+
 class PostProcessor(
     private val promptCatalog: PromptCatalog
 ) {
@@ -28,20 +34,20 @@ class PostProcessor(
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
-    suspend fun process(rawText: String, settings: UserSettings): String {
+    suspend fun processDetailed(rawText: String, settings: UserSettings): PostProcessResult {
         val trimmed = rawText.trim()
-        if (trimmed.isEmpty()) return ""
-        if (settings.postProcessLevel == PostProcessLevel.OFF) return trimmed
-        if (settings.postProcessProvider == PostProcessProvider.NONE) return trimmed
+        if (trimmed.isEmpty()) return PostProcessResult("", false)
+        if (settings.postProcessLevel == PostProcessLevel.OFF) return PostProcessResult(trimmed, false)
+        if (settings.postProcessProvider == PostProcessProvider.NONE) return PostProcessResult(trimmed, false)
 
         val systemPrompt = promptCatalog.systemPromptFor(settings.postProcessLevel)
-        if (systemPrompt.isBlank()) return trimmed
+        if (systemPrompt.isBlank()) return PostProcessResult(trimmed, false)
 
-        return runCatching {
-            when (settings.postProcessProvider) {
-                PostProcessProvider.NONE -> trimmed
+        return try {
+            val cleaned = when (settings.postProcessProvider) {
+                PostProcessProvider.NONE -> return PostProcessResult(trimmed, false)
                 PostProcessProvider.GEMINI -> {
-                    if (settings.geminiApiKey.isBlank()) return trimmed
+                    if (settings.geminiApiKey.isBlank()) return PostProcessResult(trimmed, false)
                     callGemini(
                         apiKey = settings.geminiApiKey.trim(),
                         model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" },
@@ -50,7 +56,7 @@ class PostProcessor(
                     )
                 }
                 PostProcessProvider.OPENAI -> {
-                    if (settings.openAiApiKey.isBlank()) return trimmed
+                    if (settings.openAiApiKey.isBlank()) return PostProcessResult(trimmed, false)
                     callOpenAiCompatible(
                         baseUrl = "https://api.openai.com/v1",
                         apiKey = settings.openAiApiKey.trim(),
@@ -60,7 +66,7 @@ class PostProcessor(
                     )
                 }
                 PostProcessProvider.CLAUDE -> {
-                    if (settings.claudeApiKey.isBlank()) return trimmed
+                    if (settings.claudeApiKey.isBlank()) return PostProcessResult(trimmed, false)
                     callClaude(
                         apiKey = settings.claudeApiKey.trim(),
                         model = settings.claudeModel.trim().ifBlank { "claude-3-5-haiku-latest" },
@@ -69,7 +75,9 @@ class PostProcessor(
                     )
                 }
                 PostProcessProvider.OPENAI_COMPATIBLE -> {
-                    if (settings.customApiKey.isBlank() || settings.customBaseUrl.isBlank()) return trimmed
+                    if (settings.customApiKey.isBlank() || settings.customBaseUrl.isBlank()) {
+                        return PostProcessResult(trimmed, false)
+                    }
                     callOpenAiCompatible(
                         baseUrl = settings.customBaseUrl.trim(),
                         apiKey = settings.customApiKey.trim(),
@@ -79,11 +87,14 @@ class PostProcessor(
                     )
                 }
             }
-        }.getOrElse {
-            // Graceful fallback to raw transcription if offline or API fails
-            trimmed
-        }.ifBlank { trimmed }
+            PostProcessResult(cleaned.ifBlank { trimmed }, applied = true)
+        } catch (e: Exception) {
+            PostProcessResult(trimmed, applied = false, error = e.message ?: "Ошибка постобработки")
+        }
     }
+
+    suspend fun process(rawText: String, settings: UserSettings): String =
+        processDetailed(rawText, settings).text
 
     private suspend fun callGemini(
         apiKey: String,
@@ -117,7 +128,7 @@ class PostProcessor(
 
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("Gemini HTTP ${resp.code}")
+            if (!resp.isSuccessful) error("Gemini HTTP ${resp.code}: ${body.take(180)}")
             val root = json.parseToJsonElement(body).jsonObject
             val parts = root["candidates"]?.jsonArray?.firstOrNull()
                 ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
@@ -156,7 +167,7 @@ class PostProcessor(
 
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("OpenAI HTTP ${resp.code}")
+            if (!resp.isSuccessful) error("OpenAI HTTP ${resp.code}: ${body.take(180)}")
             val root = json.parseToJsonElement(body).jsonObject
             root["choices"]?.jsonArray?.firstOrNull()
                 ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content
@@ -192,7 +203,7 @@ class PostProcessor(
 
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("Claude HTTP ${resp.code}")
+            if (!resp.isSuccessful) error("Claude HTTP ${resp.code}: ${body.take(180)}")
             val root = json.parseToJsonElement(body).jsonObject
             root["content"]?.jsonArray
                 ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }

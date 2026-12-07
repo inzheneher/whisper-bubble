@@ -355,14 +355,24 @@ class BubbleOverlayService : Service() {
                 bubbleView?.setPhase(BubblePhase.POST_PROCESSING)
                 BubbleStateHolder.update { it.copy(phase = BubblePhase.POST_PROCESSING) }
 
-                val finalText = app.postProcessor.process(rawText, settings)
+                val ppResult = app.postProcessor.processDetailed(rawText, settings)
+                val finalText = ppResult.text
+                if (ppResult.error != null) {
+                    showToast("Постобработка: ${ppResult.error.take(80)}")
+                }
 
                 app.historyStore.add(
                     DictationRecord(
                         rawText = rawText,
                         finalText = finalText,
                         sttEngine = sttResult.engineLabel,
-                        postProcessLevel = settings.postProcessLevel.label,
+                        postProcessLevel = if (ppResult.applied) {
+                            "${settings.postProcessLevel.label} (${settings.postProcessProvider.label})"
+                        } else if (ppResult.error != null) {
+                            "Ошибка LLM"
+                        } else {
+                            "Без чистки"
+                        },
                         durationMs = audio.durationMs,
                         sttMs = sttElapsedMs
                     )
