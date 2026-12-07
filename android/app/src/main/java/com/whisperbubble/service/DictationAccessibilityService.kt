@@ -53,13 +53,22 @@ class DictationAccessibilityService : AccessibilityService() {
 
     /**
      * Inserts [text] into the currently focused editable input field.
-     * Returns true if text was inserted directly (or pasted), false if no editable field was focused.
+     * Uses ACTION_PASTE first so custom editors (like Telegram's EditTextCaption with "Message"
+     * placeholder) cleanly replace placeholders and insert at the exact cursor position.
+     * Falls back to ACTION_SET_TEXT if ACTION_PASTE is not supported by the target field.
      */
     fun insertText(text: String): Boolean {
         if (text.isEmpty()) return false
         val focused = findFocusedEditableNode() ?: return false
 
-        // Strategy 1: Direct ACTION_SET_TEXT preserving real existing text (never placeholder/hint!)
+        // Strategy 1: Clipboard + ACTION_PASTE (cleanest across Telegram, WhatsApp, browsers)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("WhisperBubble", text))
+        if (focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+            return true
+        }
+
+        // Strategy 2: Direct ACTION_SET_TEXT fallback
         val existing = focused.text?.toString()
         val hintText = focused.hintText?.toString()
         val isPlaceholder = focused.isShowingHintText ||
@@ -92,10 +101,7 @@ class DictationAccessibilityService : AccessibilityService() {
             return true
         }
 
-        // Strategy 2: Clipboard + ACTION_PASTE (for WebViews / custom editors)
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("WhisperBubble", text))
-        return focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        return false
     }
 
     private fun findFocusedEditableNode(): AccessibilityNodeInfo? {

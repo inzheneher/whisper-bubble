@@ -1,0 +1,87 @@
+name: Whisper Speed Benchmark
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'benchmarks/**'
+      - 'android/app/src/main/cpp/**'
+      - 'shared/**'
+      - '.github/workflows/benchmark.yml'
+  workflow_dispatch:
+
+jobs:
+  benchmark-whisper:
+    name: Benchmark Whisper Inference (CPU)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (with whisper.cpp submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build whisper_bench (Release + OpenMP)
+        run: |
+          cmake -S benchmarks -B benchmarks/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build benchmarks/build -j$(nproc)
+
+      - name: Cache Whisper models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/whisper-bubble-models
+          key: whisper-models-small-turbo-v1
+
+      - name: Download benchmark models (small-q5_1 & large-v3-turbo-q5_0)
+        run: |
+          mkdir -p ~/.cache/whisper-bubble-models
+          if [ ! -f ~/.cache/whisper-bubble-models/ggml-small-q5_1.bin ]; then
+            curl -L -sS -o ~/.cache/whisper-bubble-models/ggml-small-q5_1.bin \
+              https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+          fi
+          if [ ! -f ~/.cache/whisper-bubble-models/ggml-large-v3-turbo-q5_0.bin ]; then
+            curl -L -sS -o ~/.cache/whisper-bubble-models/ggml-large-v3-turbo-q5_0.bin \
+              https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          fi
+
+      - name: Run benchmarks and publish Job Summary
+        run: |
+          BENCH=./benchmarks/build/whisper_bench
+          WAV=shared/whisper.cpp/samples/jfk.wav
+          THREADS=$(nproc)
+
+          {
+            echo "## Whisper Speed Benchmark (Runner: $THREADS vCPU)"
+            echo ""
+            echo "| Model | Clip | audio_ctx | Load (ms) | Encode (ms) | Decode (ms) | Total (ms) | RTF | Text |"
+            echo "|---|---|---|---|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          run_case() {
+            local label="$1"
+            local model="$2"
+            local ctx_mode="$3"
+            local max_sec="$4"
+            local clip_label="$5"
+
+            local out
+            out=$($BENCH "$model" "$WAV" "$THREADS" "en" "$ctx_mode" "$max_sec")
+            echo "=== $label ($clip_label, ctx=$ctx_mode) ==="
+            echo "$out"
+
+            local load_ms encode_ms decode_ms total_ms rtf text
+            load_ms=$(echo "$out" | grep "^RESULT:" | sed -E 's/.*load_ms=([0-9]+).*/\1/')
+            encode_ms=$(echo "$out" | grep "^RESULT:" | sed -E 's/.*encode_ms=([0-9]+).*/\1/')
+            decode_ms=$(echo "$out" | grep "^RESULT:" | sed -E 's/.*decode_ms=([0-9]+).*/\1/')
+            total_ms=$(echo "$out" | grep "^RESULT:" | sed -E 's/.*total_ms=([0-9]+).*/\1/')
+            rtf=$(echo "$out" | grep "^RESULT:" | sed -E 's/.*rtf=([0-9.]+).*/\1/')
+            text=$(echo "$out" | grep "^TEXT:" | sed 's/^TEXT: //' | tr '|' '/')
+
+            echo "| $label | $clip_label | $ctx_mode | $load_ms | $encode_ms | $decode_ms | **$total_ms** | $rtf | $text |" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          run_case "small-q5_1" ~/.cache/whisper-bubble-models/ggml-small-q5_1.bin "0" "4" "4s"
+          run_case "small-q5_1" ~/.cache/whisper-bubble-models/ggml-small-q5_1.bin "dynamic" "4" "4s"
+          run_case "large-v3-turbo-q5_0" ~/.cache/whisper-bubble-models/ggml-large-v3-turbo-q5_0.bin "0" "4" "4s"
+          run_case "large-v3-turbo-q5_0" ~/.cache/whisper-bubble-models/ggml-large-v3-turbo-q5_0.bin "dynamic" "4" "4s"
+          run_case "large-v3-turbo-q5_0" ~/.cache/whisper-bubble-models/ggml-large-v3-turbo-q5_0.bin "dynamic" "0" "11s"

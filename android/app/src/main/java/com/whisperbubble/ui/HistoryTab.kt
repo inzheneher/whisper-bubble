@@ -94,13 +94,14 @@ private fun HistoryCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val timingSuffix = if (record.sttMs > 0) " • ${(record.sttMs / 100) / 10.0}с" else ""
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$timeStr • ${record.sttEngine} • ${record.postProcessLevel}",
+                    text = "$timeStr • ${record.sttEngine} • ${record.postProcessLevel}$timingSuffix",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

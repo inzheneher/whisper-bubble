@@ -1,9 +1,20 @@
 #include <jni.h>
 #include <android/log.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "whisper.h"
 #include "ggml.h"
+
+static int compute_dynamic_audio_ctx(int audio_len) {
+    double seconds = (double) audio_len / 16000.0;
+    if (seconds >= 22.0) return 0; // Full 1500 frames (30s)
+    int frames = (int) ceil((seconds + 1.5) * 50.0);
+    int padded = ((frames + 63) / 64) * 64;
+    if (padded < 256) padded = 256;
+    if (padded > 1500) return 0;
+    return padded;
+}
 
 #define UNUSED(x) (void)(x)
 #define TAG "WhisperBubbleJNI"
@@ -80,6 +91,7 @@ Java_com_whisperbubble_stt_WhisperNative_transcribe(
     params.translate = false;
     params.no_timestamps = true;
     params.greedy.best_of = 1;
+    params.audio_ctx = compute_dynamic_audio_ctx((int) audio_len);
     params.n_threads = num_threads > 0 ? num_threads : 4;
     params.offset_ms = 0;
     params.no_context = true;

@@ -19,9 +19,9 @@ endif()
 
 message(STATUS "WhisperBubble JNI using whisper.cpp version: ${WHISPER_VERSION} at ${WHISPER_DIR}")
 
-# Enable high-speed ARM64 SIMD (FP16 + DotProd + I8MM) for ggml-cpu on Android arm64-v8a
+# Enable high-speed ARM64 SIMD (FP16 + DotProd + I8MM) + OpenMP for ggml-cpu on Android arm64-v8a
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP ON CACHE BOOL "" FORCE)
 if(${ANDROID_ABI} STREQUAL "arm64-v8a")
     set(GGML_CPU_ARM_ARCH "armv8.2-a+fp16+dotprod+i8mm" CACHE STRING "" FORCE)
 endif()

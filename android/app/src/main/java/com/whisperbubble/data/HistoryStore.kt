@@ -18,7 +18,8 @@ data class DictationRecord(
     val finalText: String,
     val sttEngine: String,
     val postProcessLevel: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val sttMs: Long = 0L
 )
 
 class HistoryStore(context: Context) {

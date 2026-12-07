@@ -302,7 +302,9 @@ class BubbleOverlayService : Service() {
 
             try {
                 val settings = app.settingsRepository.settingsFlow.first()
+                val sttStart = System.currentTimeMillis()
                 val sttResult = app.transcriber.transcribe(audio.samples, settings)
+                val sttElapsedMs = System.currentTimeMillis() - sttStart
                 val rawText = sttResult.text.trim()
 
                 if (rawText.isEmpty()) {
@@ -323,7 +325,8 @@ class BubbleOverlayService : Service() {
                         finalText = finalText,
                         sttEngine = sttResult.engineLabel,
                         postProcessLevel = settings.postProcessLevel.label,
-                        durationMs = audio.durationMs
+                        durationMs = audio.durationMs,
+                        sttMs = sttElapsedMs
                     )
                 )
 
