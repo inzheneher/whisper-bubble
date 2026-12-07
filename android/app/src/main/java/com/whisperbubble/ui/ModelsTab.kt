@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +25,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whisperbubble.WhisperBubbleApp
@@ -119,6 +122,7 @@ private fun ModelCard(
     onDelete: () -> Unit
 ) {
     Card(
+        onClick = { if (downloaded) onSelect() },
         colors = CardDefaults.cardColors(
             containerColor = if (selected && downloaded) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
@@ -130,28 +134,44 @@ private fun ModelCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (downloaded) {
-                    RadioButton(selected = selected, onClick = onSelect)
+                    RadioButton(
+                        selected = selected,
+                        onClick = onSelect
+                    )
+                    Spacer(Modifier.width(4.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(model.name, style = MaterialTheme.typography.titleMedium)
-                        if (model.recommended) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text("Рекомендуется") }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (model.recommended) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "Рекомендуется",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
                     }
+                    Text(
+                        text = model.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = "${model.sizeMb} МБ • ${model.description}",
                         style = MaterialTheme.typography.bodySmall,
@@ -191,7 +211,7 @@ private fun ModelCard(
                             tint = Color(0xFF34D399)
                         )
                         Text(
-                            if (selected) "Выбрана" else "Скачана",
+                            text = if (selected) "Активная модель" else "Скачана (нажми, чтобы выбрать)",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -206,7 +226,8 @@ private fun ModelCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null)
-                    Text("  Скачать (${model.sizeMb} МБ)")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Скачать (${model.sizeMb} МБ)")
                 }
             }
 

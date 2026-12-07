@@ -11,6 +11,22 @@ class LocalWhisperEngine {
     private var contextPtr: Long = 0L
     private var loadedModelPath: String? = null
 
+    suspend fun preload(modelFile: File) = withContext(Dispatchers.Default) {
+        if (!modelFile.exists()) return@withContext
+        mutex.withLock {
+            if (loadedModelPath != modelFile.absolutePath || contextPtr == 0L) {
+                if (contextPtr != 0L) {
+                    WhisperNative.freeContext(contextPtr)
+                    contextPtr = 0L
+                }
+                contextPtr = WhisperNative.initContext(modelFile.absolutePath)
+                if (contextPtr != 0L) {
+                    loadedModelPath = modelFile.absolutePath
+                }
+            }
+        }
+    }
+
     suspend fun transcribe(
         modelFile: File,
         samples: FloatArray,

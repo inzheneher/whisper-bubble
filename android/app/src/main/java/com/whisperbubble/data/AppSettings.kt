@@ -52,7 +52,8 @@ data class UserSettings(
     val customApiKey: String = "",
     val customSttModel: String = "whisper-large-v3-turbo",
     val customLlmModel: String = "llama-3.3-70b-versatile",
-    val copyToClipboardFallback: Boolean = true
+    val copyToClipboardFallback: Boolean = true,
+    val onlyShowInTextFields: Boolean = true
 )
 
 class SettingsRepository(private val context: Context) {
@@ -76,6 +77,7 @@ class SettingsRepository(private val context: Context) {
         val CUSTOM_STT_MODEL = stringPreferencesKey("custom_stt_model")
         val CUSTOM_LLM_MODEL = stringPreferencesKey("custom_llm_model")
         val COPY_FALLBACK = booleanPreferencesKey("copy_fallback")
+        val ONLY_SHOW_IN_TEXT_FIELDS = booleanPreferencesKey("only_show_in_text_fields")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -97,7 +99,8 @@ class SettingsRepository(private val context: Context) {
             customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
             customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
             customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
-            copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true
+            copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
+            onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true
         )
     }
 
@@ -121,7 +124,8 @@ class SettingsRepository(private val context: Context) {
                 customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
                 customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
                 customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
-                copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true
+                copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
+                onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true
             )
             val next = transform(current)
             prefs[Keys.STT_PROVIDER] = next.sttProvider.name
@@ -142,6 +146,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.CUSTOM_STT_MODEL] = next.customSttModel
             prefs[Keys.CUSTOM_LLM_MODEL] = next.customLlmModel
             prefs[Keys.COPY_FALLBACK] = next.copyToClipboardFallback
+            prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] = next.onlyShowInTextFields
         }
     }
 

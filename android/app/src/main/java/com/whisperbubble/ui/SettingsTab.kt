@@ -233,6 +233,25 @@ fun SettingsTab(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text("Только в текстовых полях", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Скрывать бабл, когда не выбрано поле ввода",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.onlyShowInTextFields,
+                    onCheckedChange = { checked -> save { it.copy(onlyShowInTextFields = checked) } }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Копировать в буфер обмена", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "Если активное поле ввода не найдено",

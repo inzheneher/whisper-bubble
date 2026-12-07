@@ -32,11 +32,13 @@ import com.whisperbubble.MainActivity
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.audio.AudioRecorder
 import com.whisperbubble.data.DictationRecord
+import com.whisperbubble.data.SttProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +80,7 @@ class BubbleOverlayService : Service() {
     private var bubbleView: BubbleCanvasView? = null
     private var cancelView: CancelBadgeView? = null
     private var amplitudeJob: Job? = null
+    private var visibilityJob: Job? = null
 
     private val app: WhisperBubbleApp
         get() = application as WhisperBubbleApp
@@ -99,12 +102,44 @@ class BubbleOverlayService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         if (rootContainer == null) {
             attachBubbleOverlay()
+            observeBubbleVisibility()
+            preloadLocalModelInBackground()
         }
         BubbleStateHolder.update { it.copy(serviceRunning = true, lastError = null) }
         return START_STICKY
     }
 
+    private fun observeBubbleVisibility() {
+        visibilityJob?.cancel()
+        visibilityJob = serviceScope.launch {
+            combine(BubbleStateHolder.state, app.settingsRepository.settingsFlow) { state, settings ->
+                val shouldShow = !settings.onlyShowInTextFields ||
+                    !DictationAccessibilityService.isConnected ||
+                    state.isTextFieldFocused ||
+                    state.phase != BubblePhase.IDLE
+                shouldShow
+            }.collect { visible ->
+                rootContainer?.visibility = if (visible) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun preloadLocalModelInBackground() {
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                val settings = app.settingsRepository.settingsFlow.first()
+                if (settings.sttProvider == SttProvider.LOCAL_WHISPER) {
+                    val model = app.modelCatalog.findById(settings.selectedModelId)
+                    if (model != null && app.modelCatalog.isDownloaded(model)) {
+                        app.localWhisperEngine.preload(app.modelCatalog.modelFile(model))
+                    }
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
+        visibilityJob?.cancel()
         amplitudeJob?.cancel()
         serviceScope.cancel()
         removeBubbleOverlay()

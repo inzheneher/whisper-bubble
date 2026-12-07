@@ -19,6 +19,13 @@ endif()
 
 message(STATUS "WhisperBubble JNI using whisper.cpp version: ${WHISPER_VERSION} at ${WHISPER_DIR}")
 
+# Enable high-speed ARM64 SIMD (FP16 + DotProd + I8MM) for ggml-cpu on Android arm64-v8a
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+if(${ANDROID_ABI} STREQUAL "arm64-v8a")
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+fp16+dotprod+i8mm" CACHE STRING "" FORCE)
+endif()
+
 set(SOURCE_FILES
     ${WHISPER_DIR}/src/whisper.cpp
     ${CMAKE_SOURCE_DIR}/whisper_jni.c
@@ -40,11 +47,10 @@ target_compile_definitions(whisper_bubble PUBLIC GGML_USE_CPU)
 target_compile_definitions(whisper_bubble PRIVATE WHISPER_VERSION="${WHISPER_VERSION}")
 
 if(${ANDROID_ABI} STREQUAL "arm64-v8a")
-    target_compile_options(whisper_bubble PRIVATE -march=armv8.2-a+fp16)
-    target_compile_options(ggml PRIVATE -march=armv8.2-a+fp16)
+    target_compile_options(whisper_bubble PRIVATE -march=armv8.2-a+fp16+dotprod+i8mm -O3)
+else()
+    target_compile_options(whisper_bubble PRIVATE -O3)
 endif()
-
-target_compile_options(whisper_bubble PRIVATE -O3)
 
 target_include_directories(whisper_bubble PRIVATE
     ${WHISPER_DIR}

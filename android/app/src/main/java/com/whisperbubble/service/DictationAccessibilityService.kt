@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 class DictationAccessibilityService : AccessibilityService() {
 
@@ -22,17 +23,32 @@ class DictationAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        updateTextFocusState()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Focus is queried on demand when inserting text.
+        updateTextFocusState()
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        BubbleStateHolder.update { it.copy(isTextFieldFocused = false) }
         super.onDestroy()
+    }
+
+    private fun updateTextFocusState() {
+        val focused = findFocusedEditableNode() != null || isImeWindowVisible()
+        if (BubbleStateHolder.state.value.isTextFieldFocused != focused) {
+            BubbleStateHolder.update { it.copy(isTextFieldFocused = focused) }
+        }
+    }
+
+    private fun isImeWindowVisible(): Boolean {
+        return runCatching {
+            windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }.getOrDefault(false)
     }
 
     /**
@@ -43,10 +59,13 @@ class DictationAccessibilityService : AccessibilityService() {
         if (text.isEmpty()) return false
         val focused = findFocusedEditableNode() ?: return false
 
-        // Strategy 1: Direct ACTION_SET_TEXT preserving existing text & cursor selection
+        // Strategy 1: Direct ACTION_SET_TEXT preserving real existing text (never placeholder/hint!)
         val existing = focused.text?.toString()
         val hintText = focused.hintText?.toString()
-        val currentText = if (existing != null && existing != hintText) existing else ""
+        val isPlaceholder = focused.isShowingHintText ||
+            existing.isNullOrEmpty() ||
+            (!hintText.isNullOrEmpty() && existing == hintText)
+        val currentText = if (isPlaceholder) "" else existing.orEmpty()
 
         val selStart = focused.textSelectionStart.takeIf { it >= 0 } ?: currentText.length
         val selEnd = focused.textSelectionEnd.takeIf { it >= 0 } ?: currentText.length

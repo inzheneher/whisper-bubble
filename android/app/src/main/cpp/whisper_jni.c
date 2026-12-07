@@ -78,6 +78,8 @@ Java_com_whisperbubble_stt_WhisperNative_transcribe(
     params.print_timestamps = false;
     params.print_special = false;
     params.translate = false;
+    params.no_timestamps = true;
+    params.greedy.best_of = 1;
     params.n_threads = num_threads > 0 ? num_threads : 4;
     params.offset_ms = 0;
     params.no_context = true;
