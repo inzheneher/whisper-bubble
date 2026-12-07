@@ -6,7 +6,7 @@ on:
     paths:
       - 'benchmarks/**'
       - 'android/app/src/main/cpp/**'
-      - 'shared/**'
+      - 'shared/whisper.cpp/**'
       - '.github/workflows/benchmark.yml'
   workflow_dispatch:
 

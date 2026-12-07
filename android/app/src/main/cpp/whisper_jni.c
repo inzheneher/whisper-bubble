@@ -9,9 +9,9 @@
 static int compute_dynamic_audio_ctx(int audio_len) {
     double seconds = (double) audio_len / 16000.0;
     if (seconds >= 22.0) return 0; // Full 1500 frames (30s)
-    int frames = (int) ceil((seconds + 1.5) * 50.0);
+    int frames = (int) ceil((seconds + 2.5) * 50.0);
     int padded = ((frames + 63) / 64) * 64;
-    if (padded < 256) padded = 256;
+    if (padded < 384) padded = 384;
     if (padded > 1500) return 0;
     return padded;
 }
@@ -89,7 +89,7 @@ Java_com_whisperbubble_stt_WhisperNative_transcribe(
     params.print_timestamps = false;
     params.print_special = false;
     params.translate = false;
-    params.no_timestamps = true;
+    params.no_timestamps = false;
     params.greedy.best_of = 1;
     params.audio_ctx = compute_dynamic_audio_ctx((int) audio_len);
     params.n_threads = num_threads > 0 ? num_threads : 4;

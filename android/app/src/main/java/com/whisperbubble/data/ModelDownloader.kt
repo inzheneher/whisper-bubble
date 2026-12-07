@@ -1,11 +1,14 @@
 package com.whisperbubble.data
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -25,6 +28,9 @@ data class DownloadProgress(
 class ModelDownloader(
     private val catalog: ModelCatalog
 ) {
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var currentJob: Job? = null
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -34,29 +40,49 @@ class ModelDownloader(
     private val _activeDownload = MutableStateFlow<DownloadProgress?>(null)
     val activeDownload: StateFlow<DownloadProgress?> = _activeDownload.asStateFlow()
 
+    private val _catalogVersion = MutableStateFlow(0)
+    val catalogVersion: StateFlow<Int> = _catalogVersion.asStateFlow()
+
     @Volatile
     private var cancelled = false
 
     fun cancelDownload() {
         cancelled = true
+        currentJob?.cancel()
+        currentJob = null
+        _activeDownload.value = null
     }
 
-    suspend fun download(model: WhisperModelInfo): Result<File> = withContext(Dispatchers.IO) {
+    fun startDownload(
+        model: WhisperModelInfo,
+        onCompleted: (suspend () -> Unit)? = null
+    ) {
+        if (currentJob?.isActive == true) return
         cancelled = false
+        currentJob = downloadScope.launch {
+            val result = downloadInternal(model)
+            _catalogVersion.value += 1
+            if (result.isSuccess) {
+                onCompleted?.invoke()
+            }
+        }
+    }
+
+    private fun downloadInternal(model: WhisperModelInfo): Result<File> {
         val targetFile = catalog.modelFile(model)
         val tmpFile = File(targetFile.parentFile, "${model.filename}.part")
 
-        try {
+        return try {
             _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes)
             val request = Request.Builder().url(model.url).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val msg = "HTTP ${response.code}: ${response.message}"
                     _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes, msg)
-                    return@withContext Result.failure(IllegalStateException(msg))
+                    return Result.failure(IllegalStateException(msg))
                 }
 
-                val body = response.body ?: return@withContext Result.failure(IllegalStateException("Empty body"))
+                val body = response.body ?: return Result.failure(IllegalStateException("Empty body"))
                 val total = body.contentLength().takeIf { it > 0 } ?: model.sizeBytes
 
                 body.byteStream().use { input ->
@@ -65,10 +91,10 @@ class ModelDownloader(
                         var copied = 0L
                         var lastEmit = 0L
                         while (true) {
-                            if (cancelled || !isActive) {
+                            if (cancelled || !downloadScope.isActive) {
                                 tmpFile.delete()
                                 _activeDownload.value = null
-                                return@withContext Result.failure(IllegalStateException("Загрузка отменена"))
+                                return Result.failure(IllegalStateException("Загрузка отменена"))
                             }
                             val read = input.read(buffer)
                             if (read == -1) break
@@ -94,12 +120,17 @@ class ModelDownloader(
             Result.success(targetFile)
         } catch (e: Exception) {
             tmpFile.delete()
-            _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes, e.message ?: "Ошибка загрузки")
+            if (cancelled) {
+                _activeDownload.value = null
+            } else {
+                _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes, e.message ?: "Ошибка загрузки")
+            }
             Result.failure(e)
         }
     }
 
     fun delete(model: WhisperModelInfo) {
         catalog.modelFile(model).delete()
+        _catalogVersion.value += 1
     }
 }

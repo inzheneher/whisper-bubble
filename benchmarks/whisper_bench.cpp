@@ -56,10 +56,10 @@ static bool load_wav_pcm16_16khz(const std::string &path, std::vector<float> &sa
 static int compute_dynamic_audio_ctx(size_t num_samples) {
     double seconds = static_cast<double>(num_samples) / 16000.0;
     if (seconds >= 22.0) return 0; // Use full 1500 ctx
-    int frames = static_cast<int>(std::ceil((seconds + 1.5) * 50.0));
-    // Pad up to multiple of 64, clamp [256, 1500]
+    int frames = static_cast<int>(std::ceil((seconds + 2.5) * 50.0));
+    // Pad up to multiple of 64, clamp [384, 1500]
     int padded = ((frames + 63) / 64) * 64;
-    if (padded < 256) padded = 256;
+    if (padded < 384) padded = 384;
     if (padded > 1500) return 0;
     return padded;
 }
@@ -101,7 +101,7 @@ int main(int argc, char **argv) {
     params.print_timestamps = false;
     params.print_special = false;
     params.translate = false;
-    params.no_timestamps = true;
+    params.no_timestamps = false;
     params.greedy.best_of = 1;
     params.n_threads = threads;
     params.offset_ms = 0;

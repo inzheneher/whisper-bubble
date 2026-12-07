@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import kotlinx.coroutines.delay
 
 class DictationAccessibilityService : AccessibilityService() {
 
@@ -53,17 +54,18 @@ class DictationAccessibilityService : AccessibilityService() {
 
     /**
      * Inserts [text] into the currently focused editable input field.
-     * Uses ACTION_PASTE first so custom editors (like Telegram's EditTextCaption with "Message"
-     * placeholder) cleanly replace placeholders and insert at the exact cursor position.
+     * Uses ACTION_PASTE first (after a short clipboard IPC sync delay for Android 14+/One UI)
+     * so custom editors like Telegram replace placeholders cleanly and insert at the cursor.
      * Falls back to ACTION_SET_TEXT if ACTION_PASTE is not supported by the target field.
      */
-    fun insertText(text: String): Boolean {
+    suspend fun insertText(text: String): Boolean {
         if (text.isEmpty()) return false
         val focused = findFocusedEditableNode() ?: return false
 
-        // Strategy 1: Clipboard + ACTION_PASTE (cleanest across Telegram, WhatsApp, browsers)
+        // Strategy 1: Clipboard + short IPC delay + ACTION_PASTE
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("WhisperBubble", text))
+        delay(70)
         if (focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             return true
         }
@@ -105,17 +107,43 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     private fun findFocusedEditableNode(): AccessibilityNodeInfo? {
-        // First check active window
-        rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { node ->
-            if (node.isEditable) return node
+        // 1. Direct FOCUS_INPUT on active window
+        rootInActiveWindow?.let { root ->
+            findEditableFromRoot(root)?.let { return it }
         }
-        // Fallback: scan interactive windows
+        // 2. Scan application windows (handles Compose & overlay window focus quirks)
         for (window in windows) {
+            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = window.root ?: continue
-            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            if (focused != null && focused.isEditable) {
-                return focused
-            }
+            findEditableFromRoot(root)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findEditableFromRoot(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { focused ->
+            if (focused.isEditable) return focused
+            findFirstEditableDescendant(focused)?.let { return it }
+        }
+        // Fallback tree walk for Jetpack Compose OutlinedTextField
+        return findFocusedEditableRecursive(root, 0)
+    }
+
+    private fun findFirstEditableDescendant(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (child.isEditable) return child
+            findFirstEditableDescendant(child)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findFocusedEditableRecursive(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 20) return null
+        if (node.isEditable && node.isFocused) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            findFocusedEditableRecursive(child, depth + 1)?.let { return it }
         }
         return null
     }

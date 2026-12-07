@@ -51,10 +51,10 @@ fun ModelsTab(
 ) {
     val scope = rememberCoroutineScope()
     val downloadProgress by app.modelDownloader.activeDownload.collectAsStateWithLifecycle()
-    var refreshTick by remember { mutableIntStateOf(0) }
+    val catalogVersion by app.modelDownloader.catalogVersion.collectAsStateWithLifecycle()
 
     @Suppress("UNUSED_EXPRESSION")
-    refreshTick
+    catalogVersion
 
     LazyColumn(
         modifier = Modifier
@@ -90,18 +90,15 @@ fun ModelsTab(
                     }
                 },
                 onDownload = {
-                    scope.launch {
-                        app.modelDownloader.download(model)
+                    app.modelDownloader.startDownload(model) {
                         if (app.modelCatalog.isDownloaded(model)) {
                             app.settingsRepository.update { it.copy(selectedModelId = model.id) }
                         }
-                        refreshTick++
                     }
                 },
                 onCancel = { app.modelDownloader.cancelDownload() },
                 onDelete = {
                     app.modelDownloader.delete(model)
-                    refreshTick++
                 }
             )
         }
