@@ -50,7 +50,7 @@ class PostProcessor(
                     if (settings.geminiApiKey.isBlank()) return PostProcessResult(trimmed, false)
                     callGemini(
                         apiKey = settings.geminiApiKey.trim(),
-                        model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" },
+                        model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" },
                         systemPrompt = systemPrompt,
                         userText = trimmed
                     )

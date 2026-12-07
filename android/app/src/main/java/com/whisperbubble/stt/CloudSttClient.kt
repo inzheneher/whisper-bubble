@@ -106,7 +106,7 @@ class CloudSttClient {
             })
         }
 
-        val model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val request = Request.Builder()
             .url(url)
