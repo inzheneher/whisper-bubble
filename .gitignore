@@ -1,0 +1,30 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/.cxx/
+android/captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Apple / Xcode
+apple/.build/
+apple/DerivedData/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Local downloaded models (never commit)
+*.bin
+*.gguf

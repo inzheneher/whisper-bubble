@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">WhisperBubble</string>
+    <string name="accessibility_service_label">WhisperBubble — вставка текста</string>
+    <string name="accessibility_service_description">Позволяет WhisperBubble вставлять расшифрованный голос прямо в активное текстовое поле любого приложения.</string>
+</resources>
