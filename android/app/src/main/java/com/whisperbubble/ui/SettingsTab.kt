@@ -187,9 +187,17 @@ fun SettingsTab(
                     }
                 }
                 Text(
-                    text = "Если нет сети или не указан ключ — автоматически вставится сырая расшифровка.",
+                    text = if (settings.isPostProcessingActive) {
+                        "Активна (${settings.postProcessProvider.label}). При отсутствии сети вставится сырой текст."
+                    } else {
+                        "Сейчас не активна: укажи API-ключ для ${settings.postProcessProvider.label} ниже (у Gemini есть бесплатный ключ в Google AI Studio). Без ключа вставляется сырая расшифровка."
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (settings.isPostProcessingActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }

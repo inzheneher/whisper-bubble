@@ -61,7 +61,19 @@ data class UserSettings(
     val copyToClipboardFallback: Boolean = true,
     val onlyShowInTextFields: Boolean = true,
     val bubbleAnimationStyle: BubbleAnimationStyle = BubbleAnimationStyle.BARS
-)
+) {
+    val isPostProcessingActive: Boolean
+        get() {
+            if (postProcessLevel == PostProcessLevel.OFF) return false
+            return when (postProcessProvider) {
+                PostProcessProvider.NONE -> false
+                PostProcessProvider.GEMINI -> geminiApiKey.isNotBlank()
+                PostProcessProvider.OPENAI -> openAiApiKey.isNotBlank()
+                PostProcessProvider.CLAUDE -> claudeApiKey.isNotBlank()
+                PostProcessProvider.OPENAI_COMPATIBLE -> customApiKey.isNotBlank() && customBaseUrl.isNotBlank()
+            }
+        }
+}
 
 class SettingsRepository(private val context: Context) {
 

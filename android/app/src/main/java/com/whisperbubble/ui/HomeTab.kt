@@ -129,8 +129,13 @@ fun HomeTab(
                     text = if (bubbleState.serviceRunning) "Бабл активен" else "Бабл выключен",
                     style = MaterialTheme.typography.titleMedium
                 )
+                val ppStatus = when {
+                    settings.postProcessLevel == com.whisperbubble.data.PostProcessLevel.OFF -> "Выкл"
+                    settings.isPostProcessingActive -> "${settings.postProcessLevel.label} (${settings.postProcessProvider.label})"
+                    else -> "Выкл (нет API-ключа)"
+                }
                 Text(
-                    text = "STT: ${settings.sttProvider.label} • Постобработка: ${settings.postProcessLevel.label}",
+                    text = "STT: ${settings.sttProvider.label} • Постобработка: $ppStatus",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

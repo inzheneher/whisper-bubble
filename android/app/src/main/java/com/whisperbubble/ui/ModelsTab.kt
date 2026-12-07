@@ -36,12 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.UserSettings
 import com.whisperbubble.data.WhisperModelInfo
+import com.whisperbubble.service.ModelDownloadService
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,6 +51,7 @@ fun ModelsTab(
     app: WhisperBubbleApp,
     settings: UserSettings
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloadProgress by app.modelDownloader.activeDownload.collectAsStateWithLifecycle()
     val catalogVersion by app.modelDownloader.catalogVersion.collectAsStateWithLifecycle()
@@ -75,28 +78,25 @@ fun ModelsTab(
         items(app.modelCatalog.models, key = { it.id }) { model ->
             val downloaded = app.modelCatalog.isDownloaded(model)
             val isSelected = settings.selectedModelId == model.id
-            val isDownloadingThis = downloadProgress?.modelId == model.id
+            val isDownloadingThis = downloadProgress?.modelId == model.id && downloadProgress?.error == null
+            val errorForThis = if (downloadProgress?.modelId == model.id) downloadProgress?.error else null
 
             ModelCard(
                 model = model,
                 downloaded = downloaded,
                 selected = isSelected,
                 progress = if (isDownloadingThis) downloadProgress?.fraction else null,
-                error = if (isDownloadingThis) downloadProgress?.error else null,
-                anyDownloading = downloadProgress != null,
+                error = errorForThis,
+                anyDownloading = downloadProgress != null && downloadProgress?.error == null,
                 onSelect = {
                     scope.launch {
                         app.settingsRepository.update { it.copy(selectedModelId = model.id) }
                     }
                 },
                 onDownload = {
-                    app.modelDownloader.startDownload(model) {
-                        if (app.modelCatalog.isDownloaded(model)) {
-                            app.settingsRepository.update { it.copy(selectedModelId = model.id) }
-                        }
-                    }
+                    ModelDownloadService.startDownload(context, model.id)
                 },
-                onCancel = { app.modelDownloader.cancelDownload() },
+                onCancel = { ModelDownloadService.cancelDownload(context) },
                 onDelete = {
                     app.modelDownloader.delete(model)
                 }

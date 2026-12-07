@@ -30,6 +30,7 @@ class ModelDownloader(
 ) {
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var currentJob: Job? = null
+    private var activeModel: WhisperModelInfo? = null
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -50,6 +51,10 @@ class ModelDownloader(
         cancelled = true
         currentJob?.cancel()
         currentJob = null
+        activeModel?.let { model ->
+            File(catalog.modelsDir(), "${model.filename}.part").delete()
+        }
+        activeModel = null
         _activeDownload.value = null
     }
 
@@ -59,6 +64,7 @@ class ModelDownloader(
     ) {
         if (currentJob?.isActive == true) return
         cancelled = false
+        activeModel = model
         currentJob = downloadScope.launch {
             val result = downloadInternal(model)
             _catalogVersion.value += 1
@@ -73,22 +79,31 @@ class ModelDownloader(
         val tmpFile = File(targetFile.parentFile, "${model.filename}.part")
 
         return try {
-            _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes)
-            val request = Request.Builder().url(model.url).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
+            val existingBytes = if (tmpFile.exists()) tmpFile.length() else 0L
+            _activeDownload.value = DownloadProgress(model.id, existingBytes, model.sizeBytes)
+
+            val reqBuilder = Request.Builder().url(model.url)
+            if (existingBytes > 0L && existingBytes < model.sizeBytes) {
+                reqBuilder.header("Range", "bytes=$existingBytes-")
+            }
+
+            client.newCall(reqBuilder.build()).execute().use { response ->
+                val isPartial = response.code == 206
+                if (!response.isSuccessful && !isPartial) {
                     val msg = "HTTP ${response.code}: ${response.message}"
-                    _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes, msg)
+                    _activeDownload.value = DownloadProgress(model.id, existingBytes, model.sizeBytes, msg)
                     return Result.failure(IllegalStateException(msg))
                 }
 
                 val body = response.body ?: return Result.failure(IllegalStateException("Empty body"))
-                val total = body.contentLength().takeIf { it > 0 } ?: model.sizeBytes
+                val startOffset = if (isPartial) existingBytes else 0L
+                val remainingLen = body.contentLength()
+                val total = if (remainingLen > 0) startOffset + remainingLen else model.sizeBytes
 
                 body.byteStream().use { input ->
-                    FileOutputStream(tmpFile).use { output ->
+                    FileOutputStream(tmpFile, isPartial).use { output ->
                         val buffer = ByteArray(64 * 1024)
-                        var copied = 0L
+                        var copied = startOffset
                         var lastEmit = 0L
                         while (true) {
                             if (cancelled || !downloadScope.isActive) {
@@ -116,14 +131,22 @@ class ModelDownloader(
                 tmpFile.copyTo(targetFile, overwrite = true)
                 tmpFile.delete()
             }
+            activeModel = null
             _activeDownload.value = null
             Result.success(targetFile)
         } catch (e: Exception) {
-            tmpFile.delete()
+            // Keep .part file on network error so user can resume instead of starting from 0%
             if (cancelled) {
+                tmpFile.delete()
                 _activeDownload.value = null
             } else {
-                _activeDownload.value = DownloadProgress(model.id, 0L, model.sizeBytes, e.message ?: "Ошибка загрузки")
+                val partial = if (tmpFile.exists()) tmpFile.length() else 0L
+                _activeDownload.value = DownloadProgress(
+                    model.id,
+                    partial,
+                    model.sizeBytes,
+                    "${e.message ?: "Ошибка сети"} — нажми «Скачать», чтобы продолжить"
+                )
             }
             Result.failure(e)
         }
@@ -131,6 +154,7 @@ class ModelDownloader(
 
     fun delete(model: WhisperModelInfo) {
         catalog.modelFile(model).delete()
+        File(catalog.modelsDir(), "${model.filename}.part").delete()
         _catalogVersion.value += 1
     }
 }
