@@ -1,43 +1,53 @@
 package com.whisperbubble.data
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.whisperbubble.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "whisper_bubble_settings")
 
-enum class SttProvider(val label: String) {
-    LOCAL_WHISPER("Локально (Whisper)"),
-    OPENAI("OpenAI API"),
-    GEMINI("Google Gemini API"),
-    OPENAI_COMPATIBLE("OpenAI-совместимый (Groq и др.)")
+enum class SttProvider(@StringRes val labelRes: Int, val label: String) {
+    LOCAL_WHISPER(R.string.stt_local, "Local (Whisper)"),
+    OPENAI(R.string.stt_openai, "OpenAI API"),
+    GEMINI(R.string.stt_gemini, "Google Gemini API"),
+    OPENAI_COMPATIBLE(R.string.stt_custom, "OpenAI-compatible")
 }
 
-enum class PostProcessLevel(val key: String, val label: String) {
-    OFF("off", "Выкл"),
-    LIGHT("light", "Лёгкая"),
-    MEDIUM("medium", "Средняя"),
-    STRONG("strong", "Сильная")
+enum class PostProcessLevel(
+    val key: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descRes: Int,
+    val label: String
+) {
+    OFF("off", R.string.pp_level_off, R.string.pp_desc_off, "Off"),
+    LIGHT("light", R.string.pp_level_light, R.string.pp_desc_light, "Light"),
+    MEDIUM("medium", R.string.pp_level_medium, R.string.pp_desc_medium, "Medium"),
+    STRONG("strong", R.string.pp_level_strong, R.string.pp_desc_strong, "Strong")
 }
 
-enum class PostProcessProvider(val label: String) {
-    NONE("Не выбрано"),
-    GEMINI("Google Gemini"),
-    OPENAI("OpenAI"),
-    CLAUDE("Anthropic Claude"),
-    OPENAI_COMPATIBLE("OpenAI-совместимый")
+enum class PostProcessProvider(@StringRes val labelRes: Int, val label: String) {
+    NONE(R.string.pp_prov_none, "None"),
+    GEMINI(R.string.pp_prov_gemini, "Google Gemini"),
+    OPENAI(R.string.pp_prov_openai, "OpenAI"),
+    CLAUDE(R.string.pp_prov_claude, "Anthropic Claude"),
+    OPENAI_COMPATIBLE(R.string.pp_prov_custom, "OpenAI-compatible")
 }
 
-enum class BubbleAnimationStyle(val label: String, val description: String) {
-    BARS("Столбики", "Гистограмма эквалайзера в такт голосу"),
-    WAVE("Волна", "Горизонтальная колеблющаяся линия"),
-    PULSE("Пульсация", "Мягкое пульсирующее кольцо")
+enum class BubbleAnimationStyle(
+    @StringRes val labelRes: Int,
+    @StringRes val descRes: Int
+) {
+    BARS(R.string.anim_bars, R.string.anim_bars_desc),
+    WAVE(R.string.anim_wave, R.string.anim_wave_desc),
+    PULSE(R.string.anim_pulse, R.string.anim_pulse_desc)
 }
 
 data class UserSettings(

@@ -37,9 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.UserSettings
 import com.whisperbubble.data.WhisperModelInfo
@@ -66,10 +68,10 @@ fun ModelsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Локальные модели", style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.models_title), style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Модели скачиваются напрямую с Hugging Face и работают 100% офлайн на телефоне.",
+                text = stringResource(R.string.models_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -154,7 +156,7 @@ private fun ModelCard(
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
-                                text = "Рекомендуется",
+                                text = stringResource(R.string.badge_recommended),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -170,7 +172,7 @@ private fun ModelCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${model.sizeMb} МБ • ${model.description}",
+                        text = stringResource(R.string.model_size_desc, model.sizeMb, model.description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -189,7 +191,7 @@ private fun ModelCard(
                 ) {
                     Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onCancel) {
-                        Text("Отмена")
+                        Text(stringResource(R.string.btn_cancel))
                     }
                 }
             } else if (downloaded) {
@@ -208,12 +210,12 @@ private fun ModelCard(
                             tint = Color(0xFF34D399)
                         )
                         Text(
-                            text = if (selected) "Активная модель" else "Скачана (нажми, чтобы выбрать)",
+                            text = stringResource(if (selected) R.string.model_active else R.string.model_downloaded_tap),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Удалить модель")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete_model))
                     }
                 }
             } else {
@@ -224,7 +226,7 @@ private fun ModelCard(
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Скачать (${model.sizeMb} МБ)")
+                    Text(stringResource(R.string.btn_download_size, model.sizeMb))
                 }
             }
 

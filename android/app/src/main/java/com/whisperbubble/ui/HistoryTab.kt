@@ -26,8 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.DictationRecord
 import java.text.SimpleDateFormat
@@ -51,10 +53,10 @@ fun HistoryTab(app: WhisperBubbleApp) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("История", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineMedium)
                 if (records.isNotEmpty()) {
                     IconButton(onClick = { app.historyStore.clear() }) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить историю")
+                        Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(R.string.cd_clear_history))
                     }
                 }
             }
@@ -63,7 +65,7 @@ fun HistoryTab(app: WhisperBubbleApp) {
         if (records.isEmpty()) {
             item {
                 Text(
-                    text = "Пока нет расшифровок. Запусти бабл и надиктуй первое сообщение.",
+                    text = stringResource(R.string.history_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -74,7 +76,7 @@ fun HistoryTab(app: WhisperBubbleApp) {
             HistoryCard(record = record, onCopy = { text ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("WhisperBubble", text))
-                Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.toast_copied), Toast.LENGTH_SHORT).show()
             })
         }
     }
@@ -94,7 +96,7 @@ private fun HistoryCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val timingSuffix = if (record.sttMs > 0) " • ${(record.sttMs / 100) / 10.0}с" else ""
+            val timingSuffix = if (record.sttMs > 0) " • ${(record.sttMs / 100) / 10.0}s" else ""
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -106,7 +108,7 @@ private fun HistoryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(onClick = { onCopy(record.finalText) }) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Копировать")
+                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.cd_copy))
                 }
             }
 
@@ -114,7 +116,7 @@ private fun HistoryCard(
 
             if (record.rawText != record.finalText) {
                 Text(
-                    text = "Сырой текст: ${record.rawText}",
+                    text = stringResource(R.string.label_raw_text, record.rawText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

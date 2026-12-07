@@ -33,6 +33,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.whisperbubble.MainActivity
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.audio.AudioRecorder
 import com.whisperbubble.data.BubbleAnimationStyle
@@ -288,7 +289,7 @@ class BubbleOverlayService : Service() {
     private fun startRecording() {
         val started = recorder.start(serviceScope)
         if (!started) {
-            showToast("Нет доступа к микрофону")
+            showToast(getString(R.string.toast_no_mic))
             return
         }
 
@@ -345,7 +346,7 @@ class BubbleOverlayService : Service() {
                 val rawText = sttResult.text.trim()
 
                 if (rawText.isEmpty()) {
-                    showToast("Речь не распознана")
+                    showToast(getString(R.string.toast_no_speech))
                     bubbleView?.setPhase(BubblePhase.IDLE)
                     repositionForSizeChange()
                     BubbleStateHolder.update { it.copy(phase = BubblePhase.IDLE) }
@@ -358,7 +359,7 @@ class BubbleOverlayService : Service() {
                 val ppResult = app.postProcessor.processDetailed(rawText, settings)
                 val finalText = ppResult.text
                 if (ppResult.error != null) {
-                    showToast("Постобработка: ${ppResult.error.take(80)}")
+                    showToast(getString(R.string.toast_pp_error, ppResult.error.take(80)))
                 }
 
                 app.historyStore.add(
@@ -367,11 +368,11 @@ class BubbleOverlayService : Service() {
                         finalText = finalText,
                         sttEngine = sttResult.engineLabel,
                         postProcessLevel = if (ppResult.applied) {
-                            "${settings.postProcessLevel.label} (${settings.postProcessProvider.label})"
+                            "${getString(settings.postProcessLevel.labelRes)} (${getString(settings.postProcessProvider.labelRes)})"
                         } else if (ppResult.error != null) {
-                            "Ошибка LLM"
+                            getString(R.string.history_llm_error)
                         } else {
-                            "Без чистки"
+                            getString(R.string.history_no_cleanup)
                         },
                         durationMs = audio.durationMs,
                         sttMs = sttElapsedMs
@@ -386,17 +387,17 @@ class BubbleOverlayService : Service() {
                     vibrate(35)
                 } else if (settings.copyToClipboardFallback) {
                     copyToClipboard(finalText)
-                    showToast("Скопировано в буфер обмена")
+                    showToast(getString(R.string.toast_copied_clipboard))
                     vibrate(35)
                 } else {
-                    showToast("Поле ввода не выбрано")
+                    showToast(getString(R.string.toast_no_field))
                 }
 
                 BubbleStateHolder.update {
                     it.copy(phase = BubblePhase.IDLE, lastMessage = finalText, lastError = null)
                 }
             } catch (e: Exception) {
-                val err = e.message ?: "Ошибка распознавания"
+                val err = e.message ?: getString(R.string.toast_stt_error)
                 showToast(err)
                 BubbleStateHolder.update {
                     it.copy(phase = BubblePhase.IDLE, lastError = err)
@@ -444,10 +445,10 @@ class BubbleOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "WhisperBubble Overlay",
+                getString(R.string.notif_bubble_channel),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Плавающий бабл для голосовой диктовки"
+                description = getString(R.string.notif_bubble_channel_desc)
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(channel)
@@ -465,11 +466,11 @@ class BubbleOverlayService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("WhisperBubble активен")
-            .setContentText("Нажми на бабл, чтобы надиктовать текст")
+            .setContentTitle(getString(R.string.notif_bubble_title))
+            .setContentText(getString(R.string.notif_bubble_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Скрыть", stopIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notif_action_hide), stopIntent)
             .setOngoing(true)
             .build()
     }

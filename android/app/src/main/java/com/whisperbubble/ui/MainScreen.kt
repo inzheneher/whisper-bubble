@@ -21,7 +21,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.UserSettings
 
@@ -39,25 +41,25 @@ fun MainScreen(app: WhisperBubbleApp) {
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                    label = { Text("Бабл") }
+                    label = { Text(stringResource(R.string.tab_bubble)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.CloudDownload, contentDescription = null) },
-                    label = { Text("Модели") }
+                    label = { Text(stringResource(R.string.tab_models)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("Настройки") }
+                    label = { Text(stringResource(R.string.tab_settings)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.History, contentDescription = null) },
-                    label = { Text("История") }
+                    label = { Text(stringResource(R.string.tab_history)) }
                 )
             }
         }

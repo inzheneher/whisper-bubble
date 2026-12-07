@@ -47,8 +47,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.BubbleAnimationStyle
 import com.whisperbubble.data.PostProcessLevel
@@ -70,6 +73,7 @@ fun SettingsTab(
     app: WhisperBubbleApp,
     settings: UserSettings
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun save(transform: (UserSettings) -> UserSettings) {
         scope.launch { app.settingsRepository.update(transform) }
@@ -82,10 +86,10 @@ fun SettingsTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Настройки", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium)
 
         // 0. Bubble Appearance & Animation
-        SectionCard("Анимация бабла") {
+        SectionCard(stringResource(R.string.section_bubble_anim)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -94,12 +98,12 @@ fun SettingsTab(
                     FilterChip(
                         selected = settings.bubbleAnimationStyle == style,
                         onClick = { save { it.copy(bubbleAnimationStyle = style) } },
-                        label = { Text(style.label) }
+                        label = { Text(stringResource(style.labelRes)) }
                     )
                 }
             }
             Text(
-                text = settings.bubbleAnimationStyle.description,
+                text = stringResource(settings.bubbleAnimationStyle.descRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -114,7 +118,7 @@ fun SettingsTab(
         }
 
         // 1. STT Engine
-        SectionCard("Распознавание речи (STT)") {
+        SectionCard(stringResource(R.string.section_stt)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -123,25 +127,29 @@ fun SettingsTab(
                     FilterChip(
                         selected = settings.sttProvider == provider,
                         onClick = { save { it.copy(sttProvider = provider) } },
-                        label = { Text(provider.label) }
+                        label = { Text(stringResource(provider.labelRes)) }
                     )
                 }
             }
 
-            Text("Язык", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.label_language), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("ru" to "Русский", "en" to "English", "auto" to "Авто").forEach { (code, label) ->
+                listOf(
+                    "ru" to R.string.lang_ru,
+                    "en" to R.string.lang_en,
+                    "auto" to R.string.lang_auto
+                ).forEach { (code, labelRes) ->
                     FilterChip(
                         selected = settings.language == code,
                         onClick = { save { it.copy(language = code) } },
-                        label = { Text(label) }
+                        label = { Text(stringResource(labelRes)) }
                     )
                 }
             }
 
             if (settings.sttProvider == SttProvider.LOCAL_WHISPER) {
                 Text(
-                    "Потоки CPU для Whisper: ${settings.whisperThreads}",
+                    stringResource(R.string.label_whisper_threads, settings.whisperThreads),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Slider(
@@ -154,7 +162,7 @@ fun SettingsTab(
         }
 
         // 2. Post-processing (Wispr Flow style)
-        SectionCard("Постобработка текста (как в Wispr Flow)") {
+        SectionCard(stringResource(R.string.section_postprocess)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -163,23 +171,20 @@ fun SettingsTab(
                     FilterChip(
                         selected = settings.postProcessLevel == level,
                         onClick = { save { it.copy(postProcessLevel = level) } },
-                        label = { Text(level.label) }
+                        label = { Text(stringResource(level.labelRes)) }
                     )
                 }
             }
 
-            val spec = app.promptCatalog.specFor(settings.postProcessLevel)
-            if (spec != null) {
-                Text(
-                    text = spec.shortDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = stringResource(settings.postProcessLevel.descRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (settings.postProcessLevel != PostProcessLevel.OFF) {
                 Spacer(Modifier.height(4.dp))
-                Text("Провайдер постобработки", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.label_pp_provider), style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -188,15 +193,16 @@ fun SettingsTab(
                         FilterChip(
                             selected = settings.postProcessProvider == provider,
                             onClick = { save { it.copy(postProcessProvider = provider) } },
-                            label = { Text(provider.label) }
+                            label = { Text(stringResource(provider.labelRes)) }
                         )
                     }
                 }
+                val providerName = stringResource(settings.postProcessProvider.labelRes)
                 Text(
                     text = if (settings.isPostProcessingActive) {
-                        "Активна (${settings.postProcessProvider.label}). При отсутствии сети вставится сырой текст."
+                        stringResource(R.string.pp_active_hint, providerName)
                     } else {
-                        "Сейчас не активна: укажи API-ключ для ${settings.postProcessProvider.label} ниже (у Gemini есть бесплатный ключ в Google AI Studio). Без ключа вставляется сырая расшифровка."
+                        stringResource(R.string.pp_inactive_hint, providerName)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (settings.isPostProcessingActive) {
@@ -207,12 +213,16 @@ fun SettingsTab(
                 )
 
                 var testStatus by remember { mutableStateOf<String?>(null) }
+                var testIsOk by remember { mutableStateOf(false) }
+                var testIsErr by remember { mutableStateOf(false) }
                 var testing by remember { mutableStateOf(false) }
 
                 OutlinedButton(
                     onClick = {
                         testing = true
-                        testStatus = "Отправляю тестовую фразу…"
+                        testIsOk = false
+                        testIsErr = false
+                        testStatus = context.getString(R.string.pp_test_sending)
                         scope.launch {
                             val t0 = System.currentTimeMillis()
                             val res = app.postProcessor.processDetailed(
@@ -220,10 +230,18 @@ fun SettingsTab(
                                 settings
                             )
                             val dt = System.currentTimeMillis() - t0
-                            testStatus = when {
-                                res.error != null -> "Ошибка: ${res.error}"
-                                res.applied -> "OK (${dt} мс): ${res.text}"
-                                else -> "Не сработала (проверь ключ и уровень)"
+                            when {
+                                res.error != null -> {
+                                    testIsErr = true
+                                    testStatus = context.getString(R.string.pp_test_err, res.error)
+                                }
+                                res.applied -> {
+                                    testIsOk = true
+                                    testStatus = context.getString(R.string.pp_test_ok, dt, res.text)
+                                }
+                                else -> {
+                                    testStatus = context.getString(R.string.pp_test_skipped)
+                                }
                             }
                             testing = false
                         }
@@ -231,19 +249,17 @@ fun SettingsTab(
                     enabled = !testing && settings.isPostProcessingActive,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (testing) "Проверяю…" else "Проверить постобработку")
+                    Text(stringResource(if (testing) R.string.btn_testing_pp else R.string.btn_test_pp))
                 }
 
                 testStatus?.let { status ->
                     Text(
                         text = status,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (status.startsWith("OK")) {
-                            MaterialTheme.colorScheme.primary
-                        } else if (status.startsWith("Ошибка")) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        color = when {
+                            testIsOk -> MaterialTheme.colorScheme.primary
+                            testIsErr -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }
@@ -251,33 +267,33 @@ fun SettingsTab(
         }
 
         // 3. API Keys
-        SectionCard("API-ключи провайдеров") {
+        SectionCard(stringResource(R.string.section_api_keys)) {
             SecretField(
-                label = "Google Gemini API Key",
+                label = stringResource(R.string.label_gemini_key),
                 value = settings.geminiApiKey,
                 onValueChange = { v -> save { it.copy(geminiApiKey = v) } }
             )
             SettingsTextField(
-                label = "Gemini Model",
+                label = stringResource(R.string.label_gemini_model),
                 value = settings.geminiModel,
                 onValueChange = { v -> save { it.copy(geminiModel = v) } }
             )
 
             Spacer(Modifier.height(6.dp))
             SecretField(
-                label = "OpenAI API Key",
+                label = stringResource(R.string.label_openai_key),
                 value = settings.openAiApiKey,
                 onValueChange = { v -> save { it.copy(openAiApiKey = v) } }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsTextField(
-                    label = "STT модель",
+                    label = stringResource(R.string.label_stt_model),
                     value = settings.openAiSttModel,
                     onValueChange = { v -> save { it.copy(openAiSttModel = v) } },
                     modifier = Modifier.weight(1f)
                 )
                 SettingsTextField(
-                    label = "LLM модель",
+                    label = stringResource(R.string.label_llm_model),
                     value = settings.openAiLlmModel,
                     onValueChange = { v -> save { it.copy(openAiLlmModel = v) } },
                     modifier = Modifier.weight(1f)
@@ -286,37 +302,37 @@ fun SettingsTab(
 
             Spacer(Modifier.height(6.dp))
             SecretField(
-                label = "Anthropic Claude API Key (для постобработки)",
+                label = stringResource(R.string.label_claude_key),
                 value = settings.claudeApiKey,
                 onValueChange = { v -> save { it.copy(claudeApiKey = v) } }
             )
             SettingsTextField(
-                label = "Claude Model",
+                label = stringResource(R.string.label_claude_model),
                 value = settings.claudeModel,
                 onValueChange = { v -> save { it.copy(claudeModel = v) } }
             )
 
             Spacer(Modifier.height(6.dp))
-            Text("OpenAI-совместимый (Groq, OpenRouter и др.)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.label_custom_section), style = MaterialTheme.typography.labelLarge)
             SettingsTextField(
-                label = "Base URL",
+                label = stringResource(R.string.label_base_url),
                 value = settings.customBaseUrl,
                 onValueChange = { v -> save { it.copy(customBaseUrl = v) } }
             )
             SecretField(
-                label = "Custom API Key",
+                label = stringResource(R.string.label_custom_key),
                 value = settings.customApiKey,
                 onValueChange = { v -> save { it.copy(customApiKey = v) } }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsTextField(
-                    label = "STT модель",
+                    label = stringResource(R.string.label_stt_model),
                     value = settings.customSttModel,
                     onValueChange = { v -> save { it.copy(customSttModel = v) } },
                     modifier = Modifier.weight(1f)
                 )
                 SettingsTextField(
-                    label = "LLM модель",
+                    label = stringResource(R.string.label_llm_model),
                     value = settings.customLlmModel,
                     onValueChange = { v -> save { it.copy(customLlmModel = v) } },
                     modifier = Modifier.weight(1f)
@@ -325,16 +341,16 @@ fun SettingsTab(
         }
 
         // 4. Behavior
-        SectionCard("Поведение") {
+        SectionCard(stringResource(R.string.section_behavior)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Только в текстовых полях", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.label_only_text_fields), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Скрывать бабл, когда не выбрано поле ввода",
+                        stringResource(R.string.subtitle_only_text_fields),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -351,9 +367,9 @@ fun SettingsTab(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Копировать в буфер обмена", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.label_clipboard_fallback), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Если активное поле ввода не найдено",
+                        stringResource(R.string.subtitle_clipboard_fallback),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.whisperbubble.MainActivity
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -121,7 +122,7 @@ class ModelDownloadService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Загрузка моделей",
+                getString(R.string.notif_download_channel),
                 NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -139,12 +140,12 @@ class ModelDownloadService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Скачивание $modelName")
+            .setContentTitle(getString(R.string.notif_download_title, modelName))
             .setContentText("$percent%")
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setProgress(100, percent, percent == 0)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Отмена", cancelIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.btn_cancel), cancelIntent)
             .setOngoing(true)
             .build()
     }

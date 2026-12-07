@@ -44,12 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whisperbubble.R
 import com.whisperbubble.WhisperBubbleApp
 import com.whisperbubble.data.SttProvider
 import com.whisperbubble.data.UserSettings
@@ -126,16 +128,16 @@ fun HomeTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (bubbleState.serviceRunning) "Бабл активен" else "Бабл выключен",
+                    text = stringResource(if (bubbleState.serviceRunning) R.string.bubble_active else R.string.bubble_inactive),
                     style = MaterialTheme.typography.titleMedium
                 )
                 val ppStatus = when {
-                    settings.postProcessLevel == com.whisperbubble.data.PostProcessLevel.OFF -> "Выкл"
-                    settings.isPostProcessingActive -> "${settings.postProcessLevel.label} (${settings.postProcessProvider.label})"
-                    else -> "Выкл (нет API-ключа)"
+                    settings.postProcessLevel == com.whisperbubble.data.PostProcessLevel.OFF -> stringResource(R.string.pp_off)
+                    settings.isPostProcessingActive -> "${stringResource(settings.postProcessLevel.labelRes)} (${stringResource(settings.postProcessProvider.labelRes)})"
+                    else -> stringResource(R.string.pp_no_key)
                 }
                 Text(
-                    text = "STT: ${settings.sttProvider.label} • Постобработка: $ppStatus",
+                    text = stringResource(R.string.status_summary, stringResource(settings.sttProvider.labelRes), ppStatus),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -145,7 +147,7 @@ fun HomeTab(
                         onClick = onNavigateToModels,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Скачать локальную модель (${selectedModel?.name ?: "Whisper"})")
+                        Text(stringResource(R.string.btn_download_local_model, selectedModel?.name ?: "Whisper"))
                     }
                 }
 
@@ -168,12 +170,12 @@ fun HomeTab(
                         contentDescription = null
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(if (bubbleState.serviceRunning) "Скрыть бабл" else "Показать плавающий бабл")
+                    Text(stringResource(if (bubbleState.serviceRunning) R.string.btn_hide_bubble else R.string.btn_show_bubble))
                 }
 
                 bubbleState.lastError?.let { err ->
                     Text(
-                        text = "Ошибка: $err",
+                        text = stringResource(R.string.error_prefix, err),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -190,17 +192,17 @@ fun HomeTab(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Разрешения", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.permissions_title), style = MaterialTheme.typography.titleMedium)
 
                 PermissionRow(
-                    title = "Микрофон",
-                    subtitle = "Запись голоса для распознавания",
+                    title = stringResource(R.string.perm_mic_title),
+                    subtitle = stringResource(R.string.perm_mic_subtitle),
                     granted = hasMic,
                     onGrant = { micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                 )
                 PermissionRow(
-                    title = "Поверх других окон",
-                    subtitle = "Отображение плавающего бабла",
+                    title = stringResource(R.string.perm_overlay_title),
+                    subtitle = stringResource(R.string.perm_overlay_subtitle),
                     granted = hasOverlay,
                     onGrant = {
                         val intent = Intent(
@@ -211,8 +213,8 @@ fun HomeTab(
                     }
                 )
                 PermissionRow(
-                    title = "Спец. возможности (Accessibility)",
-                    subtitle = "Автоматическая вставка текста в любое поле",
+                    title = stringResource(R.string.perm_accessibility_title),
+                    subtitle = stringResource(R.string.perm_accessibility_subtitle),
                     granted = hasAccessibility,
                     onGrant = {
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -220,8 +222,8 @@ fun HomeTab(
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PermissionRow(
-                        title = "Уведомления",
-                        subtitle = "Фоновая работа сервиса бабла",
+                        title = stringResource(R.string.perm_notifications_title),
+                        subtitle = stringResource(R.string.perm_notifications_subtitle),
                         granted = hasNotifications,
                         onGrant = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                     )
@@ -238,16 +240,16 @@ fun HomeTab(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Проверка диктовки", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.test_dictation_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "Поставь курсор сюда и нажми на плавающий бабл, чтобы проверить вставку текста.",
+                    text = stringResource(R.string.test_dictation_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = testInput,
                     onValueChange = { testInput = it },
-                    placeholder = { Text("Надиктуй что-нибудь сюда…") },
+                    placeholder = { Text(stringResource(R.string.test_dictation_placeholder)) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -291,7 +293,7 @@ private fun PermissionRow(
         }
         if (!granted) {
             OutlinedButton(onClick = onGrant) {
-                Text("Выдать")
+                Text(stringResource(R.string.btn_grant))
             }
         }
     }
