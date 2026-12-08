@@ -104,7 +104,7 @@ Java_com_whisperbubble_stt_WhisperNative_transcribe(
         params.detect_language = false;
     } else {
         params.language = NULL;
-        params.detect_language = true;
+        params.detect_language = false;
     }
 
     if (prompt_chars != NULL && strlen(prompt_chars) > 0) {

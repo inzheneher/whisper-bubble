@@ -16,7 +16,9 @@ import kotlin.math.sqrt
 
 data class RecordedAudio(
     val samples: FloatArray,
-    val durationMs: Long
+    val durationMs: Long,
+    /** Total duration of chunks whose RMS exceeded [AudioRecorder.VOICE_RMS_THRESHOLD]. */
+    val voicedMs: Long
 )
 
 class AudioRecorder {
@@ -24,11 +26,24 @@ class AudioRecorder {
         const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
+
+        /**
+         * Energy gate for a 32 ms chunk to count as voice. Quiet-room noise on
+         * VOICE_RECOGNITION is typically well below this; normal speech is well above.
+         * Tune on real devices if quiet speakers get rejected.
+         */
+        const val VOICE_RMS_THRESHOLD = 0.01f
     }
 
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
     private var startTimeMs: Long = 0L
+
+    @Volatile
+    private var lastVoiceAtMs: Long = 0L
+
+    @Volatile
+    private var voicedSamples: Long = 0L
 
     private val chunks = mutableListOf<ShortArray>()
     private val lock = Any()
@@ -64,6 +79,8 @@ class AudioRecorder {
         synchronized(lock) { chunks.clear() }
         audioRecord = record
         startTimeMs = System.currentTimeMillis()
+        lastVoiceAtMs = startTimeMs
+        voicedSamples = 0L
         isRecording = true
         record.startRecording()
 
@@ -80,12 +97,24 @@ class AudioRecorder {
                         sumSq += norm * norm
                     }
                     val rms = sqrt(sumSq / read).toFloat()
+                    if (rms >= VOICE_RMS_THRESHOLD) {
+                        voicedSamples += read
+                        lastVoiceAtMs = System.currentTimeMillis()
+                    }
                     _amplitude.value = (rms * 6.5f).coerceIn(0f, 1f)
                 }
             }
         }
         return true
     }
+
+    /** Milliseconds since recording started; 0 when idle. */
+    fun elapsedMs(): Long =
+        if (isRecording) System.currentTimeMillis() - startTimeMs else 0L
+
+    /** Milliseconds since the last chunk that looked like voice (or since start). */
+    fun silenceMs(): Long =
+        if (isRecording) System.currentTimeMillis() - lastVoiceAtMs else 0L
 
     suspend fun stop(): RecordedAudio {
         isRecording = false
@@ -111,7 +140,8 @@ class AudioRecorder {
             }
             chunks.clear()
         }
-        return RecordedAudio(samples = floats, durationMs = durationMs)
+        val voicedMs = voicedSamples * 1000L / SAMPLE_RATE
+        return RecordedAudio(samples = floats, durationMs = durationMs, voicedMs = voicedMs)
     }
 
     suspend fun cancel() {

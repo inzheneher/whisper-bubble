@@ -14,11 +14,14 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import com.whisperbubble.R
+import com.whisperbubble.util.LocalizedException
 
 data class DownloadProgress(
     val modelId: String,
     val downloadedBytes: Long,
     val totalBytes: Long,
+    /** Raw error text; UI wraps it with R.string.err_download_failed_resume. */
     val error: String? = null
 ) {
     val fraction: Float
@@ -90,12 +93,15 @@ class ModelDownloader(
             client.newCall(reqBuilder.build()).execute().use { response ->
                 val isPartial = response.code == 206
                 if (!response.isSuccessful && !isPartial) {
-                    val msg = "HTTP ${response.code}: ${response.message}"
+                    val msg = "HTTP ${response.code}" + response.message.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
                     _activeDownload.value = DownloadProgress(model.id, existingBytes, model.sizeBytes, msg)
                     return Result.failure(IllegalStateException(msg))
                 }
 
-                val body = response.body ?: return Result.failure(IllegalStateException("Empty body"))
+                val body = response.body ?: run {
+                    _activeDownload.value = DownloadProgress(model.id, existingBytes, model.sizeBytes, "Empty response body")
+                    return Result.failure(IllegalStateException("Empty response body"))
+                }
                 val startOffset = if (isPartial) existingBytes else 0L
                 val remainingLen = body.contentLength()
                 val total = if (remainingLen > 0) startOffset + remainingLen else model.sizeBytes
@@ -109,7 +115,7 @@ class ModelDownloader(
                             if (cancelled || !downloadScope.isActive) {
                                 tmpFile.delete()
                                 _activeDownload.value = null
-                                return Result.failure(IllegalStateException("Загрузка отменена"))
+                                return Result.failure(LocalizedException(R.string.err_download_cancelled))
                             }
                             val read = input.read(buffer)
                             if (read == -1) break
@@ -145,7 +151,7 @@ class ModelDownloader(
                     model.id,
                     partial,
                     model.sizeBytes,
-                    "${e.message ?: "Ошибка сети"} — нажми «Скачать», чтобы продолжить"
+                    e.message ?: e.javaClass.simpleName
                 )
             }
             Result.failure(e)

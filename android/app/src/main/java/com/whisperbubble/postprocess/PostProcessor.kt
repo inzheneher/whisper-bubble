@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,6 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 data class PostProcessResult(
     val text: String,
@@ -40,8 +42,9 @@ class PostProcessor(
         if (settings.postProcessLevel == PostProcessLevel.OFF) return PostProcessResult(trimmed, false)
         if (settings.postProcessProvider == PostProcessProvider.NONE) return PostProcessResult(trimmed, false)
 
-        val systemPrompt = promptCatalog.systemPromptFor(settings.postProcessLevel)
-        if (systemPrompt.isBlank()) return PostProcessResult(trimmed, false)
+        val basePrompt = promptCatalog.systemPromptFor(settings.postProcessLevel)
+        if (basePrompt.isBlank()) return PostProcessResult(trimmed, false)
+        val systemPrompt = buildEffectivePrompt(basePrompt, settings)
 
         return try {
             val cleaned = when (settings.postProcessProvider) {
@@ -52,7 +55,8 @@ class PostProcessor(
                         apiKey = settings.geminiApiKey.trim(),
                         model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" },
                         systemPrompt = systemPrompt,
-                        userText = trimmed
+                        userText = trimmed,
+                        allowProfanity = settings.allowProfanity
                     )
                 }
                 PostProcessProvider.OPENAI -> {
@@ -81,26 +85,49 @@ class PostProcessor(
                     callOpenAiCompatible(
                         baseUrl = settings.customBaseUrl.trim(),
                         apiKey = settings.customApiKey.trim(),
-                        model = settings.customLlmModel.trim(),
+                        model = settings.customLlmModel.trim().ifBlank { UserSettings().customLlmModel },
                         systemPrompt = systemPrompt,
                         userText = trimmed
                     )
                 }
             }
-            PostProcessResult(cleaned.ifBlank { trimmed }, applied = true)
+            // A blank answer (empty content, no candidates, safety block) means nothing was applied.
+            if (cleaned.isBlank()) PostProcessResult(trimmed, applied = false)
+            else PostProcessResult(cleaned, applied = true)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            PostProcessResult(trimmed, applied = false, error = e.message ?: "Ошибка постобработки")
+            PostProcessResult(trimmed, applied = false, error = e.message ?: e.javaClass.simpleName)
         }
     }
 
     suspend fun process(rawText: String, settings: UserSettings): String =
         processDetailed(rawText, settings).text
 
+    private fun buildEffectivePrompt(base: String, settings: UserSettings): String {
+        val lines = mutableListOf(base)
+        if (settings.allowProfanity) {
+            lines.add("НЕ цензурируй и НЕ смягчай мат и ненормативную лексику — сохраняй их точно так, как сказал диктор, без звёздочек и эвфемизмов.")
+        } else {
+            lines.add("Аккуратно смягчай или убирай ненормативную лексику.")
+        }
+        val dict = settings.customDictionary.trim()
+        if (dict.isNotEmpty()) {
+            lines.add("Словарь терминов и имён (пиши их точно так): $dict")
+        }
+        val custom = settings.customPostProcessPrompt.trim()
+        if (custom.isNotEmpty()) {
+            lines.add("Дополнительные правила пользователя (строго соблюдай): $custom")
+        }
+        return lines.joinToString("\n")
+    }
+
     private suspend fun callGemini(
         apiKey: String,
         model: String,
         systemPrompt: String,
-        userText: String
+        userText: String,
+        allowProfanity: Boolean
     ): String = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             put("system_instruction", buildJsonObject {
@@ -118,6 +145,21 @@ class PostProcessor(
             put("generationConfig", buildJsonObject {
                 put("temperature", JsonPrimitive(0.1))
             })
+            if (allowProfanity) {
+                put("safetySettings", buildJsonArray {
+                    listOf(
+                        "HARM_CATEGORY_HARASSMENT",
+                        "HARM_CATEGORY_HATE_SPEECH",
+                        "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                        "HARM_CATEGORY_DANGEROUS_CONTENT"
+                    ).forEach { cat ->
+                        add(buildJsonObject {
+                            put("category", JsonPrimitive(cat))
+                            put("threshold", JsonPrimitive("BLOCK_NONE"))
+                        })
+                    }
+                })
+            }
         }
 
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
@@ -132,8 +174,8 @@ class PostProcessor(
             val root = json.parseToJsonElement(body).jsonObject
             val parts = root["candidates"]?.jsonArray?.firstOrNull()
                 ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-                ?: return@withContext userText
-            parts.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }.joinToString("").trim()
+                ?: return@withContext ""
+            parts.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }.joinToString("").trim()
         }
     }
 
@@ -170,7 +212,7 @@ class PostProcessor(
             if (!resp.isSuccessful) error("OpenAI HTTP ${resp.code}: ${body.take(180)}")
             val root = json.parseToJsonElement(body).jsonObject
             root["choices"]?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content
+                ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
                 ?.trim().orEmpty()
         }
     }
@@ -206,7 +248,7 @@ class PostProcessor(
             if (!resp.isSuccessful) error("Claude HTTP ${resp.code}: ${body.take(180)}")
             val root = json.parseToJsonElement(body).jsonObject
             root["content"]?.jsonArray
-                ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }
+                ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
                 ?.joinToString("")?.trim().orEmpty()
         }
     }

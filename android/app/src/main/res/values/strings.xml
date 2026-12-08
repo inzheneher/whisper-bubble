@@ -53,10 +53,14 @@
     <string name="label_language">Dictation language</string>
     <string name="lang_ru">Russian</string>
     <string name="lang_en">English</string>
-    <string name="lang_auto">Auto</string>
+    <string name="lang_auto">Auto (RU + EN)</string>
+    <string name="label_dictionary">Personal dictionary (WhisperBubble, Jira, API…)</string>
     <string name="label_whisper_threads">Whisper CPU threads: %1$d</string>
 
     <string name="section_postprocess">Text post-processing (Wispr Flow style)</string>
+    <string name="label_allow_profanity">Allow profanity (no censorship)</string>
+    <string name="subtitle_allow_profanity">Keep swear words &amp; slang verbatim without filtering</string>
+    <string name="label_custom_pp_prompt">Custom cleanup rules (optional)</string>
     <string name="label_pp_provider">Post-processing provider</string>
     <string name="pp_active_hint">Active (%1$s). Falls back to raw text if offline.</string>
     <string name="pp_inactive_hint">Not active yet: add an API key for %1$s below (Gemini has a free key in Google AI Studio). Raw transcription is used without a key.</string>
@@ -80,8 +84,8 @@
     <string name="label_custom_key">Custom API Key</string>
 
     <string name="section_behavior">Behavior</string>
-    <string name="label_only_text_fields">Only in text fields</string>
-    <string name="subtitle_only_text_fields">Hide bubble when no input field is focused</string>
+    <string name="label_only_text_fields">Only with keyboard</string>
+    <string name="subtitle_only_text_fields">Show bubble only while the on-screen keyboard is open</string>
     <string name="label_clipboard_fallback">Copy to clipboard fallback</string>
     <string name="subtitle_clipboard_fallback">Copy text if no active input field is found</string>
 
@@ -140,4 +144,13 @@
     <string name="toast_no_field">No active text field</string>
     <string name="toast_pp_error">Post-processing: %1$s</string>
     <string name="toast_stt_error">Transcription error</string>
+    <!-- Errors -->
+    <string name="err_model_not_selected">No model selected</string>
+    <string name="err_model_not_downloaded">Download the model “%1$s” in the Models tab first</string>
+    <string name="err_model_file_missing">Model file not found: %1$s</string>
+    <string name="err_model_load_failed">Failed to load model %1$s</string>
+    <string name="err_api_key_missing">API key is not set</string>
+    <string name="err_gemini_api_key_missing">Gemini API key is not set</string>
+    <string name="err_download_cancelled">Download cancelled</string>
+    <string name="err_download_failed_resume">%1$s. Tap Download to resume.</string>
 </resources>

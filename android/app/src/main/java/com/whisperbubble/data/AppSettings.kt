@@ -2,6 +2,7 @@ package com.whisperbubble.data
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -53,10 +54,13 @@ enum class BubbleAnimationStyle(
 data class UserSettings(
     val sttProvider: SttProvider = SttProvider.LOCAL_WHISPER,
     val selectedModelId: String = "large-v3-turbo-q5_0",
-    val language: String = "ru",
+    val language: String = "auto",
     val whisperThreads: Int = 6,
     val postProcessLevel: PostProcessLevel = PostProcessLevel.MEDIUM,
     val postProcessProvider: PostProcessProvider = PostProcessProvider.GEMINI,
+    val allowProfanity: Boolean = true,
+    val customPostProcessPrompt: String = "",
+    val customDictionary: String = "",
     val openAiApiKey: String = "",
     val openAiSttModel: String = "gpt-4o-mini-transcribe",
     val openAiLlmModel: String = "gpt-4o-mini",
@@ -83,111 +87,120 @@ data class UserSettings(
                 PostProcessProvider.OPENAI_COMPATIBLE -> customApiKey.isNotBlank() && customBaseUrl.isNotBlank()
             }
         }
+
+    val whisperInitialPrompt: String
+        get() {
+            val parts = mutableListOf<String>()
+            if (language == "auto" || language == "ru") {
+                parts.add("Привет! Hello, API, Git, GitHub, macOS, Android, iOS, pull request.")
+            }
+            val dict = customDictionary.trim()
+            if (dict.isNotEmpty()) parts.add(dict)
+            return parts.joinToString(" ")
+        }
 }
 
 class SettingsRepository(private val context: Context) {
 
-    private object Keys {
-        val STT_PROVIDER = stringPreferencesKey("stt_provider")
-        val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
-        val LANGUAGE = stringPreferencesKey("language")
-        val WHISPER_THREADS = intPreferencesKey("whisper_threads")
-        val POST_PROCESS_LEVEL = stringPreferencesKey("post_process_level")
-        val POST_PROCESS_PROVIDER = stringPreferencesKey("post_process_provider")
-        val OPENAI_API_KEY = stringPreferencesKey("openai_api_key")
-        val OPENAI_STT_MODEL = stringPreferencesKey("openai_stt_model")
-        val OPENAI_LLM_MODEL = stringPreferencesKey("openai_llm_model")
-        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
-        val GEMINI_MODEL = stringPreferencesKey("gemini_model")
-        val CLAUDE_API_KEY = stringPreferencesKey("claude_api_key")
-        val CLAUDE_MODEL = stringPreferencesKey("claude_model")
-        val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
-        val CUSTOM_API_KEY = stringPreferencesKey("custom_api_key")
-        val CUSTOM_STT_MODEL = stringPreferencesKey("custom_stt_model")
-        val CUSTOM_LLM_MODEL = stringPreferencesKey("custom_llm_model")
-        val COPY_FALLBACK = booleanPreferencesKey("copy_fallback")
-        val ONLY_SHOW_IN_TEXT_FIELDS = booleanPreferencesKey("only_show_in_text_fields")
-        val BUBBLE_ANIMATION_STYLE = stringPreferencesKey("bubble_animation_style")
-    }
-
-    val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
-        UserSettings(
-            sttProvider = prefs.enumOrDefault(Keys.STT_PROVIDER, SttProvider.LOCAL_WHISPER),
-            selectedModelId = prefs[Keys.SELECTED_MODEL_ID] ?: "large-v3-turbo-q5_0",
-            language = prefs[Keys.LANGUAGE] ?: "ru",
-            whisperThreads = prefs[Keys.WHISPER_THREADS] ?: 6,
-            postProcessLevel = prefs.enumOrDefault(Keys.POST_PROCESS_LEVEL, PostProcessLevel.MEDIUM),
-            postProcessProvider = prefs.enumOrDefault(Keys.POST_PROCESS_PROVIDER, PostProcessProvider.GEMINI),
-            openAiApiKey = prefs[Keys.OPENAI_API_KEY] ?: "",
-            openAiSttModel = prefs[Keys.OPENAI_STT_MODEL] ?: "gpt-4o-mini-transcribe",
-            openAiLlmModel = prefs[Keys.OPENAI_LLM_MODEL] ?: "gpt-4o-mini",
-            geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
-            geminiModel = prefs[Keys.GEMINI_MODEL] ?: "gemini-3.5-flash-lite",
-            claudeApiKey = prefs[Keys.CLAUDE_API_KEY] ?: "",
-            claudeModel = prefs[Keys.CLAUDE_MODEL] ?: "claude-3-5-haiku-latest",
-            customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "https://api.groq.com/openai/v1",
-            customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
-            customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
-            customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
-            copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
-            onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true,
-            bubbleAnimationStyle = prefs.enumOrDefault(Keys.BUBBLE_ANIMATION_STYLE, BubbleAnimationStyle.BARS)
-        )
-    }
+    val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { it.toUserSettings() }
 
     suspend fun update(transform: (UserSettings) -> UserSettings) {
-        context.dataStore.edit { prefs ->
-            val current = UserSettings(
-                sttProvider = prefs.enumOrDefault(Keys.STT_PROVIDER, SttProvider.LOCAL_WHISPER),
-                selectedModelId = prefs[Keys.SELECTED_MODEL_ID] ?: "large-v3-turbo-q5_0",
-                language = prefs[Keys.LANGUAGE] ?: "ru",
-                whisperThreads = prefs[Keys.WHISPER_THREADS] ?: 6,
-                postProcessLevel = prefs.enumOrDefault(Keys.POST_PROCESS_LEVEL, PostProcessLevel.MEDIUM),
-                postProcessProvider = prefs.enumOrDefault(Keys.POST_PROCESS_PROVIDER, PostProcessProvider.GEMINI),
-                openAiApiKey = prefs[Keys.OPENAI_API_KEY] ?: "",
-                openAiSttModel = prefs[Keys.OPENAI_STT_MODEL] ?: "gpt-4o-mini-transcribe",
-                openAiLlmModel = prefs[Keys.OPENAI_LLM_MODEL] ?: "gpt-4o-mini",
-                geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
-                geminiModel = prefs[Keys.GEMINI_MODEL] ?: "gemini-3.5-flash-lite",
-                claudeApiKey = prefs[Keys.CLAUDE_API_KEY] ?: "",
-                claudeModel = prefs[Keys.CLAUDE_MODEL] ?: "claude-3-5-haiku-latest",
-                customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "https://api.groq.com/openai/v1",
-                customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
-                customSttModel = prefs[Keys.CUSTOM_STT_MODEL] ?: "whisper-large-v3-turbo",
-                customLlmModel = prefs[Keys.CUSTOM_LLM_MODEL] ?: "llama-3.3-70b-versatile",
-                copyToClipboardFallback = prefs[Keys.COPY_FALLBACK] ?: true,
-                onlyShowInTextFields = prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] ?: true,
-                bubbleAnimationStyle = prefs.enumOrDefault(Keys.BUBBLE_ANIMATION_STYLE, BubbleAnimationStyle.BARS)
-            )
-            val next = transform(current)
-            prefs[Keys.STT_PROVIDER] = next.sttProvider.name
-            prefs[Keys.SELECTED_MODEL_ID] = next.selectedModelId
-            prefs[Keys.LANGUAGE] = next.language
-            prefs[Keys.WHISPER_THREADS] = next.whisperThreads
-            prefs[Keys.POST_PROCESS_LEVEL] = next.postProcessLevel.name
-            prefs[Keys.POST_PROCESS_PROVIDER] = next.postProcessProvider.name
-            prefs[Keys.OPENAI_API_KEY] = next.openAiApiKey
-            prefs[Keys.OPENAI_STT_MODEL] = next.openAiSttModel
-            prefs[Keys.OPENAI_LLM_MODEL] = next.openAiLlmModel
-            prefs[Keys.GEMINI_API_KEY] = next.geminiApiKey
-            prefs[Keys.GEMINI_MODEL] = next.geminiModel
-            prefs[Keys.CLAUDE_API_KEY] = next.claudeApiKey
-            prefs[Keys.CLAUDE_MODEL] = next.claudeModel
-            prefs[Keys.CUSTOM_BASE_URL] = next.customBaseUrl
-            prefs[Keys.CUSTOM_API_KEY] = next.customApiKey
-            prefs[Keys.CUSTOM_STT_MODEL] = next.customSttModel
-            prefs[Keys.CUSTOM_LLM_MODEL] = next.customLlmModel
-            prefs[Keys.COPY_FALLBACK] = next.copyToClipboardFallback
-            prefs[Keys.ONLY_SHOW_IN_TEXT_FIELDS] = next.onlyShowInTextFields
-            prefs[Keys.BUBBLE_ANIMATION_STYLE] = next.bubbleAnimationStyle.name
-        }
+        context.dataStore.edit { prefs -> prefs.writeUserSettings(transform(prefs.toUserSettings())) }
     }
+}
 
-    private inline fun <reified T : Enum<T>> Preferences.enumOrDefault(
-        key: Preferences.Key<String>,
-        default: T
-    ): T {
-        val raw = this[key] ?: return default
-        return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
-    }
+/** DataStore keys. Names are persisted on users' devices: never rename. */
+internal object SettingsKeys {
+    val STT_PROVIDER = stringPreferencesKey("stt_provider")
+    val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
+    val LANGUAGE = stringPreferencesKey("language")
+    val WHISPER_THREADS = intPreferencesKey("whisper_threads")
+    val POST_PROCESS_LEVEL = stringPreferencesKey("post_process_level")
+    val POST_PROCESS_PROVIDER = stringPreferencesKey("post_process_provider")
+    val ALLOW_PROFANITY = booleanPreferencesKey("allow_profanity")
+    val CUSTOM_PP_PROMPT = stringPreferencesKey("custom_pp_prompt")
+    val CUSTOM_DICTIONARY = stringPreferencesKey("custom_dictionary")
+    val OPENAI_API_KEY = stringPreferencesKey("openai_api_key")
+    val OPENAI_STT_MODEL = stringPreferencesKey("openai_stt_model")
+    val OPENAI_LLM_MODEL = stringPreferencesKey("openai_llm_model")
+    val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
+    val GEMINI_MODEL = stringPreferencesKey("gemini_model")
+    val CLAUDE_API_KEY = stringPreferencesKey("claude_api_key")
+    val CLAUDE_MODEL = stringPreferencesKey("claude_model")
+    val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
+    val CUSTOM_API_KEY = stringPreferencesKey("custom_api_key")
+    val CUSTOM_STT_MODEL = stringPreferencesKey("custom_stt_model")
+    val CUSTOM_LLM_MODEL = stringPreferencesKey("custom_llm_model")
+    val COPY_FALLBACK = booleanPreferencesKey("copy_fallback")
+    val ONLY_SHOW_IN_TEXT_FIELDS = booleanPreferencesKey("only_show_in_text_fields")
+    val BUBBLE_ANIMATION_STYLE = stringPreferencesKey("bubble_animation_style")
+}
+
+/**
+ * Single mapping from stored preferences to [UserSettings], used for both reading and updating,
+ * so a missing key always falls back to the [UserSettings] default.
+ */
+internal fun Preferences.toUserSettings(): UserSettings {
+    val d = UserSettings()
+    val k = SettingsKeys
+    return UserSettings(
+        sttProvider = enumOrDefault(k.STT_PROVIDER, d.sttProvider),
+        selectedModelId = this[k.SELECTED_MODEL_ID] ?: d.selectedModelId,
+        language = this[k.LANGUAGE] ?: d.language,
+        whisperThreads = this[k.WHISPER_THREADS] ?: d.whisperThreads,
+        postProcessLevel = enumOrDefault(k.POST_PROCESS_LEVEL, d.postProcessLevel),
+        postProcessProvider = enumOrDefault(k.POST_PROCESS_PROVIDER, d.postProcessProvider),
+        allowProfanity = this[k.ALLOW_PROFANITY] ?: d.allowProfanity,
+        customPostProcessPrompt = this[k.CUSTOM_PP_PROMPT] ?: d.customPostProcessPrompt,
+        customDictionary = this[k.CUSTOM_DICTIONARY] ?: d.customDictionary,
+        openAiApiKey = this[k.OPENAI_API_KEY] ?: d.openAiApiKey,
+        openAiSttModel = this[k.OPENAI_STT_MODEL] ?: d.openAiSttModel,
+        openAiLlmModel = this[k.OPENAI_LLM_MODEL] ?: d.openAiLlmModel,
+        geminiApiKey = this[k.GEMINI_API_KEY] ?: d.geminiApiKey,
+        geminiModel = this[k.GEMINI_MODEL] ?: d.geminiModel,
+        claudeApiKey = this[k.CLAUDE_API_KEY] ?: d.claudeApiKey,
+        claudeModel = this[k.CLAUDE_MODEL] ?: d.claudeModel,
+        customBaseUrl = this[k.CUSTOM_BASE_URL] ?: d.customBaseUrl,
+        customApiKey = this[k.CUSTOM_API_KEY] ?: d.customApiKey,
+        customSttModel = this[k.CUSTOM_STT_MODEL] ?: d.customSttModel,
+        customLlmModel = this[k.CUSTOM_LLM_MODEL] ?: d.customLlmModel,
+        copyToClipboardFallback = this[k.COPY_FALLBACK] ?: d.copyToClipboardFallback,
+        onlyShowInTextFields = this[k.ONLY_SHOW_IN_TEXT_FIELDS] ?: d.onlyShowInTextFields,
+        bubbleAnimationStyle = enumOrDefault(k.BUBBLE_ANIMATION_STYLE, d.bubbleAnimationStyle)
+    )
+}
+
+internal fun MutablePreferences.writeUserSettings(s: UserSettings) {
+    val k = SettingsKeys
+    this[k.STT_PROVIDER] = s.sttProvider.name
+    this[k.SELECTED_MODEL_ID] = s.selectedModelId
+    this[k.LANGUAGE] = s.language
+    this[k.WHISPER_THREADS] = s.whisperThreads
+    this[k.POST_PROCESS_LEVEL] = s.postProcessLevel.name
+    this[k.POST_PROCESS_PROVIDER] = s.postProcessProvider.name
+    this[k.ALLOW_PROFANITY] = s.allowProfanity
+    this[k.CUSTOM_PP_PROMPT] = s.customPostProcessPrompt
+    this[k.CUSTOM_DICTIONARY] = s.customDictionary
+    this[k.OPENAI_API_KEY] = s.openAiApiKey
+    this[k.OPENAI_STT_MODEL] = s.openAiSttModel
+    this[k.OPENAI_LLM_MODEL] = s.openAiLlmModel
+    this[k.GEMINI_API_KEY] = s.geminiApiKey
+    this[k.GEMINI_MODEL] = s.geminiModel
+    this[k.CLAUDE_API_KEY] = s.claudeApiKey
+    this[k.CLAUDE_MODEL] = s.claudeModel
+    this[k.CUSTOM_BASE_URL] = s.customBaseUrl
+    this[k.CUSTOM_API_KEY] = s.customApiKey
+    this[k.CUSTOM_STT_MODEL] = s.customSttModel
+    this[k.CUSTOM_LLM_MODEL] = s.customLlmModel
+    this[k.COPY_FALLBACK] = s.copyToClipboardFallback
+    this[k.ONLY_SHOW_IN_TEXT_FIELDS] = s.onlyShowInTextFields
+    this[k.BUBBLE_ANIMATION_STYLE] = s.bubbleAnimationStyle.name
+}
+
+private inline fun <reified T : Enum<T>> Preferences.enumOrDefault(
+    key: Preferences.Key<String>,
+    default: T
+): T {
+    val raw = this[key] ?: return default
+    return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
 }

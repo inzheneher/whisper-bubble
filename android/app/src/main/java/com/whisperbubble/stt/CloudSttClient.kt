@@ -20,6 +20,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+import com.whisperbubble.R
+import com.whisperbubble.util.LocalizedException
 
 class CloudSttClient {
     private val json = Json { ignoreUnknownKeys = true }
@@ -36,7 +38,7 @@ class CloudSttClient {
         language: String,
         samples: FloatArray
     ): String = withContext(Dispatchers.IO) {
-        require(apiKey.isNotBlank()) { "Не указан API-ключ" }
+        if (apiKey.isBlank()) throw LocalizedException(R.string.err_api_key_missing)
 
         val wavBytes = WavEncoder.encodePcm16(samples)
         val multipartBuilder = MultipartBody.Builder()
@@ -75,7 +77,7 @@ class CloudSttClient {
         samples: FloatArray
     ): String = withContext(Dispatchers.IO) {
         val apiKey = settings.geminiApiKey.trim()
-        require(apiKey.isNotBlank()) { "Не указан Gemini API-ключ" }
+        if (apiKey.isBlank()) throw LocalizedException(R.string.err_gemini_api_key_missing)
 
         val wavBytes = WavEncoder.encodePcm16(samples)
         val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)

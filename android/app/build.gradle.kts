@@ -112,4 +112,6 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.mockito:mockito-core:5.25.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

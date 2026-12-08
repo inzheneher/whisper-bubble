@@ -4,7 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -19,36 +22,72 @@ class DictationAccessibilityService : AccessibilityService() {
 
         val isConnected: Boolean
             get() = instance != null
+
+        private const val MIN_IME_HEIGHT_DP = 48
     }
+
+    private val imeBounds = Rect()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        updateTextFocusState()
+        updateKeyboardState()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        updateTextFocusState()
+        // Bubble visibility follows the soft keyboard window. The window list is cheap to read
+        // (no node-tree walk). Re-check shortly after each event: on some devices the IME window
+        // gets its final bounds only after the show animation, without a separate event.
+        if (event == null) return
+        updateKeyboardState()
+        handler.removeCallbacks(recheck)
+        handler.postDelayed(recheck, 150L)
+        handler.postDelayed(recheck, 450L)
     }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val recheck = Runnable { updateKeyboardState() }
+
+    /** Set once an IME window has been seen; until then fall back to input focus. */
+    private var imeWindowSeen = false
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        handler.removeCallbacks(recheck)
         if (instance === this) instance = null
-        BubbleStateHolder.update { it.copy(isTextFieldFocused = false) }
+        BubbleStateHolder.update { it.copy(isKeyboardVisible = false) }
         super.onDestroy()
     }
 
-    private fun updateTextFocusState() {
-        val focused = findFocusedEditableNode() != null || isImeWindowVisible()
-        if (BubbleStateHolder.state.value.isTextFieldFocused != focused) {
-            BubbleStateHolder.update { it.copy(isTextFieldFocused = focused) }
+    private fun updateKeyboardState() {
+        val imeVisible = isImeWindowVisible()
+        if (imeVisible) imeWindowSeen = true
+        // Fallback for devices whose IME window is not exposed to accessibility.
+        val visible = imeVisible || (!imeWindowSeen && hasInputFocus())
+        if (BubbleStateHolder.state.value.isKeyboardVisible != visible) {
+            BubbleStateHolder.update { it.copy(isKeyboardVisible = visible) }
         }
     }
 
+    /** Cheap focus check: only FOCUS_INPUT lookup in the active window, no tree walk. */
+    private fun hasInputFocus(): Boolean = runCatching {
+        rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable == true
+    }.getOrDefault(false)
+
+    /**
+     * True when an input-method window with a real on-screen height is present.
+     * The height check filters collapsed/minimized IME windows (e.g. a keyboard
+     * reduced to a small floating handle) that some OEM keyboards keep attached.
+     */
     private fun isImeWindowVisible(): Boolean {
+        val minHeightPx = (MIN_IME_HEIGHT_DP * resources.displayMetrics.density).toInt()
         return runCatching {
-            windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            windows.any { window ->
+                if (window.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) return@any false
+                window.getBoundsInScreen(imeBounds)
+                imeBounds.height() >= minHeightPx
+            }
         }.getOrDefault(false)
     }
 

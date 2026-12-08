@@ -135,9 +135,9 @@ fun SettingsTab(
             Text(stringResource(R.string.label_language), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
+                    "auto" to R.string.lang_auto,
                     "ru" to R.string.lang_ru,
-                    "en" to R.string.lang_en,
-                    "auto" to R.string.lang_auto
+                    "en" to R.string.lang_en
                 ).forEach { (code, labelRes) ->
                     FilterChip(
                         selected = settings.language == code,
@@ -146,6 +146,12 @@ fun SettingsTab(
                     )
                 }
             }
+
+            SettingsTextField(
+                label = stringResource(R.string.label_dictionary),
+                value = settings.customDictionary,
+                onValueChange = { v -> save { it.copy(customDictionary = v) } }
+            )
 
             if (settings.sttProvider == SttProvider.LOCAL_WHISPER) {
                 Text(
@@ -161,7 +167,7 @@ fun SettingsTab(
             }
         }
 
-        // 2. Post-processing (Wispr Flow style)
+        // 2. Unified Post-processing & API Keys (Wispr Flow style)
         SectionCard(stringResource(R.string.section_postprocess)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,160 +189,202 @@ fun SettingsTab(
             )
 
             if (settings.postProcessLevel != PostProcessLevel.OFF) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.label_allow_profanity), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.subtitle_allow_profanity),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.allowProfanity,
+                        onCheckedChange = { checked -> save { it.copy(allowProfanity = checked) } }
+                    )
+                }
+
+                SettingsTextField(
+                    label = stringResource(R.string.label_custom_pp_prompt),
+                    value = settings.customPostProcessPrompt,
+                    onValueChange = { v -> save { it.copy(customPostProcessPrompt = v) } }
+                )
+            }
+
+            if (settings.postProcessLevel != PostProcessLevel.OFF || settings.sttProvider != SttProvider.LOCAL_WHISPER) {
+                val activeProvider = if (settings.postProcessProvider == PostProcessProvider.NONE) {
+                    PostProcessProvider.GEMINI
+                } else {
+                    settings.postProcessProvider
+                }
+
                 Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.label_pp_provider), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.section_api_keys), style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    PostProcessProvider.entries.forEach { provider ->
+                    listOf(
+                        PostProcessProvider.GEMINI to (if (settings.geminiApiKey.isNotBlank()) "● Gemini" else "Gemini"),
+                        PostProcessProvider.OPENAI to (if (settings.openAiApiKey.isNotBlank()) "● OpenAI" else "OpenAI"),
+                        PostProcessProvider.CLAUDE to (if (settings.claudeApiKey.isNotBlank()) "● Claude" else "Claude"),
+                        PostProcessProvider.OPENAI_COMPATIBLE to (if (settings.customApiKey.isNotBlank()) "● Custom" else "Custom")
+                    ).forEach { (provider, label) ->
                         FilterChip(
-                            selected = settings.postProcessProvider == provider,
+                            selected = activeProvider == provider,
                             onClick = { save { it.copy(postProcessProvider = provider) } },
-                            label = { Text(stringResource(provider.labelRes)) }
+                            label = { Text(label) }
                         )
                     }
                 }
-                val providerName = stringResource(settings.postProcessProvider.labelRes)
-                Text(
-                    text = if (settings.isPostProcessingActive) {
-                        stringResource(R.string.pp_active_hint, providerName)
-                    } else {
-                        stringResource(R.string.pp_inactive_hint, providerName)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (settings.isPostProcessingActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+
+                when (activeProvider) {
+                    PostProcessProvider.GEMINI, PostProcessProvider.NONE -> {
+                        SecretField(
+                            label = stringResource(R.string.label_gemini_key),
+                            value = settings.geminiApiKey,
+                            onValueChange = { v -> save { it.copy(geminiApiKey = v) } }
+                        )
+                        SettingsTextField(
+                            label = stringResource(R.string.label_gemini_model),
+                            value = settings.geminiModel,
+                            onValueChange = { v -> save { it.copy(geminiModel = v) } }
+                        )
                     }
-                )
-
-                var testStatus by remember { mutableStateOf<String?>(null) }
-                var testIsOk by remember { mutableStateOf(false) }
-                var testIsErr by remember { mutableStateOf(false) }
-                var testing by remember { mutableStateOf(false) }
-
-                OutlinedButton(
-                    onClick = {
-                        testing = true
-                        testIsOk = false
-                        testIsErr = false
-                        testStatus = context.getString(R.string.pp_test_sending)
-                        scope.launch {
-                            val t0 = System.currentTimeMillis()
-                            val res = app.postProcessor.processDetailed(
-                                "ну короче вот завтра в два нет в три созвон по api",
-                                settings
+                    PostProcessProvider.OPENAI -> {
+                        SecretField(
+                            label = stringResource(R.string.label_openai_key),
+                            value = settings.openAiApiKey,
+                            onValueChange = { v -> save { it.copy(openAiApiKey = v) } }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsTextField(
+                                label = stringResource(R.string.label_stt_model),
+                                value = settings.openAiSttModel,
+                                onValueChange = { v -> save { it.copy(openAiSttModel = v) } },
+                                modifier = Modifier.weight(1f)
                             )
-                            val dt = System.currentTimeMillis() - t0
-                            when {
-                                res.error != null -> {
-                                    testIsErr = true
-                                    testStatus = context.getString(R.string.pp_test_err, res.error)
-                                }
-                                res.applied -> {
-                                    testIsOk = true
-                                    testStatus = context.getString(R.string.pp_test_ok, dt, res.text)
-                                }
-                                else -> {
-                                    testStatus = context.getString(R.string.pp_test_skipped)
-                                }
-                            }
-                            testing = false
+                            SettingsTextField(
+                                label = stringResource(R.string.label_llm_model),
+                                value = settings.openAiLlmModel,
+                                onValueChange = { v -> save { it.copy(openAiLlmModel = v) } },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
-                    },
-                    enabled = !testing && settings.isPostProcessingActive,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(if (testing) R.string.btn_testing_pp else R.string.btn_test_pp))
+                    }
+                    PostProcessProvider.CLAUDE -> {
+                        SecretField(
+                            label = stringResource(R.string.label_claude_key),
+                            value = settings.claudeApiKey,
+                            onValueChange = { v -> save { it.copy(claudeApiKey = v) } }
+                        )
+                        SettingsTextField(
+                            label = stringResource(R.string.label_claude_model),
+                            value = settings.claudeModel,
+                            onValueChange = { v -> save { it.copy(claudeModel = v) } }
+                        )
+                    }
+                    PostProcessProvider.OPENAI_COMPATIBLE -> {
+                        Text(stringResource(R.string.label_custom_section), style = MaterialTheme.typography.labelLarge)
+                        SettingsTextField(
+                            label = stringResource(R.string.label_base_url),
+                            value = settings.customBaseUrl,
+                            onValueChange = { v -> save { it.copy(customBaseUrl = v) } }
+                        )
+                        SecretField(
+                            label = stringResource(R.string.label_custom_key),
+                            value = settings.customApiKey,
+                            onValueChange = { v -> save { it.copy(customApiKey = v) } }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsTextField(
+                                label = stringResource(R.string.label_stt_model),
+                                value = settings.customSttModel,
+                                onValueChange = { v -> save { it.copy(customSttModel = v) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SettingsTextField(
+                                label = stringResource(R.string.label_llm_model),
+                                value = settings.customLlmModel,
+                                onValueChange = { v -> save { it.copy(customLlmModel = v) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
 
-                testStatus?.let { status ->
+                if (settings.postProcessLevel != PostProcessLevel.OFF) {
+                    val providerName = stringResource(activeProvider.labelRes)
                     Text(
-                        text = status,
+                        text = if (settings.isPostProcessingActive) {
+                            stringResource(R.string.pp_active_hint, providerName)
+                        } else {
+                            stringResource(R.string.pp_inactive_hint, providerName)
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            testIsOk -> MaterialTheme.colorScheme.primary
-                            testIsErr -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (settings.isPostProcessingActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
+
+                    var testStatus by remember { mutableStateOf<String?>(null) }
+                    var testIsOk by remember { mutableStateOf(false) }
+                    var testIsErr by remember { mutableStateOf(false) }
+                    var testing by remember { mutableStateOf(false) }
+
+                    OutlinedButton(
+                        onClick = {
+                            testing = true
+                            testIsOk = false
+                            testIsErr = false
+                            testStatus = context.getString(R.string.pp_test_sending)
+                            scope.launch {
+                                val t0 = System.currentTimeMillis()
+                                val res = app.postProcessor.processDetailed(
+                                    "ну короче вот завтра в два нет в три созвон по api",
+                                    settings
+                                )
+                                val dt = System.currentTimeMillis() - t0
+                                when {
+                                    res.error != null -> {
+                                        testIsErr = true
+                                        testStatus = context.getString(R.string.pp_test_err, res.error)
+                                    }
+                                    res.applied -> {
+                                        testIsOk = true
+                                        testStatus = context.getString(R.string.pp_test_ok, dt, res.text)
+                                    }
+                                    else -> {
+                                        testStatus = context.getString(R.string.pp_test_skipped)
+                                    }
+                                }
+                                testing = false
+                            }
+                        },
+                        enabled = !testing && settings.isPostProcessingActive,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(if (testing) R.string.btn_testing_pp else R.string.btn_test_pp))
+                    }
+
+                    testStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                testIsOk -> MaterialTheme.colorScheme.primary
+                                testIsErr -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
-            }
-        }
-
-        // 3. API Keys
-        SectionCard(stringResource(R.string.section_api_keys)) {
-            SecretField(
-                label = stringResource(R.string.label_gemini_key),
-                value = settings.geminiApiKey,
-                onValueChange = { v -> save { it.copy(geminiApiKey = v) } }
-            )
-            SettingsTextField(
-                label = stringResource(R.string.label_gemini_model),
-                value = settings.geminiModel,
-                onValueChange = { v -> save { it.copy(geminiModel = v) } }
-            )
-
-            Spacer(Modifier.height(6.dp))
-            SecretField(
-                label = stringResource(R.string.label_openai_key),
-                value = settings.openAiApiKey,
-                onValueChange = { v -> save { it.copy(openAiApiKey = v) } }
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsTextField(
-                    label = stringResource(R.string.label_stt_model),
-                    value = settings.openAiSttModel,
-                    onValueChange = { v -> save { it.copy(openAiSttModel = v) } },
-                    modifier = Modifier.weight(1f)
-                )
-                SettingsTextField(
-                    label = stringResource(R.string.label_llm_model),
-                    value = settings.openAiLlmModel,
-                    onValueChange = { v -> save { it.copy(openAiLlmModel = v) } },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-            SecretField(
-                label = stringResource(R.string.label_claude_key),
-                value = settings.claudeApiKey,
-                onValueChange = { v -> save { it.copy(claudeApiKey = v) } }
-            )
-            SettingsTextField(
-                label = stringResource(R.string.label_claude_model),
-                value = settings.claudeModel,
-                onValueChange = { v -> save { it.copy(claudeModel = v) } }
-            )
-
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.label_custom_section), style = MaterialTheme.typography.labelLarge)
-            SettingsTextField(
-                label = stringResource(R.string.label_base_url),
-                value = settings.customBaseUrl,
-                onValueChange = { v -> save { it.copy(customBaseUrl = v) } }
-            )
-            SecretField(
-                label = stringResource(R.string.label_custom_key),
-                value = settings.customApiKey,
-                onValueChange = { v -> save { it.copy(customApiKey = v) } }
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsTextField(
-                    label = stringResource(R.string.label_stt_model),
-                    value = settings.customSttModel,
-                    onValueChange = { v -> save { it.copy(customSttModel = v) } },
-                    modifier = Modifier.weight(1f)
-                )
-                SettingsTextField(
-                    label = stringResource(R.string.label_llm_model),
-                    value = settings.customLlmModel,
-                    onValueChange = { v -> save { it.copy(customLlmModel = v) } },
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
 

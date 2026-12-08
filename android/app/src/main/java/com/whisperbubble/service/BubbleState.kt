@@ -13,7 +13,7 @@ enum class BubblePhase {
 
 data class BubbleUiState(
     val serviceRunning: Boolean = false,
-    val isTextFieldFocused: Boolean = false,
+    val isKeyboardVisible: Boolean = false,
     val phase: BubblePhase = BubblePhase.IDLE,
     val amplitude: Float = 0f,
     val lastMessage: String? = null,

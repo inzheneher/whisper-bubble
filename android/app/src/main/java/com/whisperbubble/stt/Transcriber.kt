@@ -3,6 +3,8 @@ package com.whisperbubble.stt
 import com.whisperbubble.data.ModelCatalog
 import com.whisperbubble.data.SttProvider
 import com.whisperbubble.data.UserSettings
+import com.whisperbubble.R
+import com.whisperbubble.util.LocalizedException
 
 data class TranscriptionResult(
     val text: String,
@@ -22,16 +24,17 @@ class Transcriber(
         return when (settings.sttProvider) {
             SttProvider.LOCAL_WHISPER -> {
                 val model = catalog.findById(settings.selectedModelId)
-                    ?: error("Модель не выбрана")
+                    ?: throw LocalizedException(R.string.err_model_not_selected)
                 val file = catalog.modelFile(model)
                 if (!catalog.isDownloaded(model)) {
-                    error("Сначала скачай модель «${model.name}» во вкладке Модели")
+                    throw LocalizedException(R.string.err_model_not_downloaded, model.name)
                 }
                 val text = localEngine.transcribe(
                     modelFile = file,
                     samples = samples,
                     language = settings.language,
-                    numThreads = settings.whisperThreads
+                    numThreads = settings.whisperThreads,
+                    initialPrompt = settings.whisperInitialPrompt
                 )
                 TranscriptionResult(text, "Local (${model.id})")
             }

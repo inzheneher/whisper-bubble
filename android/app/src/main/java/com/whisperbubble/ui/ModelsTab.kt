@@ -232,7 +232,7 @@ private fun ModelCard(
 
             if (error != null) {
                 Text(
-                    text = error,
+                    text = stringResource(R.string.err_download_failed_resume, error),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )

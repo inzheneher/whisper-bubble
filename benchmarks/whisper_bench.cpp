@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
         params.detect_language = false;
     } else {
         params.language = nullptr;
-        params.detect_language = true;
+        params.detect_language = false;
     }
 
     int chosen_ctx = 0;

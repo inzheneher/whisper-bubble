@@ -5,6 +5,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.whisperbubble.R
+import com.whisperbubble.util.LocalizedException
 
 class LocalWhisperEngine {
     private val mutex = Mutex()
@@ -31,9 +33,10 @@ class LocalWhisperEngine {
         modelFile: File,
         samples: FloatArray,
         language: String,
-        numThreads: Int
+        numThreads: Int,
+        initialPrompt: String? = null
     ): String = withContext(Dispatchers.Default) {
-        require(modelFile.exists()) { "Модель не скачана: ${modelFile.name}" }
+        if (!modelFile.exists()) throw LocalizedException(R.string.err_model_file_missing, modelFile.name)
 
         mutex.withLock {
             if (loadedModelPath != modelFile.absolutePath || contextPtr == 0L) {
@@ -42,16 +45,17 @@ class LocalWhisperEngine {
                     contextPtr = 0L
                 }
                 contextPtr = WhisperNative.initContext(modelFile.absolutePath)
-                check(contextPtr != 0L) { "Не удалось загрузить модель ${modelFile.name}" }
+                if (contextPtr == 0L) throw LocalizedException(R.string.err_model_load_failed, modelFile.name)
                 loadedModelPath = modelFile.absolutePath
             }
 
             val langArg = language.takeIf { it.isNotBlank() && it != "auto" }
+            val promptArg = initialPrompt?.trim()?.takeIf { it.isNotEmpty() }
             WhisperNative.transcribe(
                 contextPtr = contextPtr,
                 numThreads = numThreads,
                 language = langArg,
-                initialPrompt = null,
+                initialPrompt = promptArg,
                 audioData = samples
             ).trim()
         }
