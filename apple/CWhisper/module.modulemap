@@ -1,0 +1,4 @@
+module CWhisper {
+    header "../../shared/whisper.cpp/include/whisper.h"
+    export *
+}
