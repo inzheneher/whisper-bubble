@@ -21,6 +21,9 @@ android/captures/
 
 # Apple / Xcode
 apple/.build/
+apple/.build-whisper-macos/
+apple/dist/
+apple/.swiftpm/
 apple/DerivedData/
 *.xcworkspace/xcuserdata/
 *.xcodeproj/xcuserdata/
