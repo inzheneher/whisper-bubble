@@ -52,6 +52,8 @@ An iteration = any change to code, build files or `shared/*.json`. Before report
 ## Git rules
 
 - Ask the user before every `git commit` and `git push`. Show the proposed commit message.
+- Work on `main` and push straight to `origin main`. Do not create feature branches unless the user asks for one.
+- If a branch was created anyway, delete it locally and on `origin` as soon as its commits are on `main`.
 - Conventional Commits: `feat(android): ...`, `fix(macos): ...`, `chore: ...`.
 - Never commit API keys, `local.properties`, model files (`*.bin`, `*.gguf`), build outputs (`apple/dist/`, `apple/.build*`).
 - Do not rewrite history, do not touch the `shared/whisper.cpp` submodule pointer unless asked.
